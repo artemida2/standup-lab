@@ -273,13 +273,16 @@ export function JokeDoctor() {
             </div>
             <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr]">
               {[
-                { k: 'Сетап', v: analysis.structure.setup, c: 'border-l-[#98a2b3]', d: 'Задаёт ожидание' },
-                { k: 'Развитие', v: analysis.structure.development, c: 'border-l-[#f79009]', d: 'Накаляет' },
-                { k: 'Панчлайн', v: analysis.structure.punchline, c: 'border-l-brand', d: 'Ломает ожидание' },
+                { k: 'Сетап', v: analysis.structure.setup, c: 'bg-[#98a2b3]', d: 'Задаёт ожидание' },
+                { k: 'Развитие', v: analysis.structure.development, c: 'bg-[#f79009]', d: 'Накаляет' },
+                { k: 'Панчлайн', v: analysis.structure.punchline, c: 'bg-brand', d: 'Ломает ожидание' },
               ].map((p) => (
-                <div key={p.k} className={cx('rounded-xl border-l-4 bg-canvas p-4', p.c)}>
+                <div key={p.k} className="rounded-xl bg-canvas p-4">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-sm font-bold">{p.k}</span>
+                    <span className="flex items-center gap-2 text-sm font-bold">
+                      <span className={cx('size-2 rounded-full', p.c)} />
+                      {p.k}
+                    </span>
                     <span className="text-xs text-muted">{p.d}</span>
                   </div>
                   <p className={cx('mt-2 text-[15px] leading-relaxed', !p.v && 'italic text-muted')}>{p.v || 'Не найдено: в шутке нет явного этапа'}</p>

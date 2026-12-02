@@ -223,10 +223,13 @@ export function HallSimulator() {
               {res.timeline.map((t, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <span className="w-6 text-center text-lg">{R[t.reaction].emoji}</span>
-                  <div className="flex-1 rounded-xl border-l-4 bg-canvas px-4 py-2.5 text-sm" style={{ borderColor: R[t.reaction].color }}>
+                  <div className="flex-1 rounded-xl bg-canvas px-4 py-2.5 text-sm">
                     {t.phrase}
                   </div>
-                  <span className="hidden w-32 text-right text-xs font-medium text-muted sm:block">{R[t.reaction].label}</span>
+                  <span className="hidden w-36 items-center justify-end gap-1.5 text-xs font-medium text-muted sm:flex">
+                    <span className="size-2 rounded-full" style={{ background: R[t.reaction].color }} />
+                    {R[t.reaction].label}
+                  </span>
                 </div>
               ))}
             </div>
