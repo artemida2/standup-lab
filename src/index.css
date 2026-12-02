@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand: #ff0032;
+  --color-brand-dark: #d4002a;
+  --color-brand-soft: #fff0f3;
+  --color-ink: #1d2023;
+  --color-graphite: #2c3036;
+  --color-muted: #6b7280;
+  --color-line: #e6e8ec;
+  --color-canvas: #f3f4f6;
+  --color-ok: #12b76a;
+  --color-warn: #f79009;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Unbounded', 'Inter', sans-serif;
+  --animate-fade-up: fade-up 0.35s ease-out both;
+  --animate-pop: pop 0.25s ease-out both;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bar {
+  from { transform: scaleX(0); }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body { background: var(--color-canvas); color: var(--color-ink); }
+
+.card {
+  background: white;
+  border: 1px solid var(--color-line);
+  border-radius: 20px;
+}
+.bar-grow { transform-origin: left; animation: bar 0.8s cubic-bezier(.2,.8,.2,1) both; }
+.dot { animation: pulse-dot 1s infinite; }
+.dot:nth-child(2) { animation-delay: .15s; }
+.dot:nth-child(3) { animation-delay: .3s; }
+
+.stagger > * { animation: fade-up .4s ease-out both; }
+.stagger > *:nth-child(2) { animation-delay: .05s; }
+.stagger > *:nth-child(3) { animation-delay: .1s; }
+.stagger > *:nth-child(4) { animation-delay: .15s; }
+.stagger > *:nth-child(5) { animation-delay: .2s; }
+.stagger > *:nth-child(6) { animation-delay: .25s; }
+.stagger > *:nth-child(n+7) { animation-delay: .3s; }
+
+::selection { background: #ffd1db; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
