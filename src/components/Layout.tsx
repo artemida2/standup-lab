@@ -41,7 +41,7 @@ export function Logo({ onClick }: { onClick?: () => void }) {
       <span className="grid size-9 place-items-center rounded-xl bg-brand text-white">
         <Mic className="size-[18px]" strokeWidth={2.4} />
       </span>
-      <span className="font-display text-[17px] font-extrabold tracking-tight">
+      <span className="whitespace-nowrap font-display text-[17px] font-extrabold tracking-tight">
         STANDUP<span className="text-brand"> LAB</span>
       </span>
     </button>
@@ -162,7 +162,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [tour, setTour] = useState(false)
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen overflow-x-clip">
       <header className="sticky top-0 z-30 border-b border-line bg-white/85 backdrop-blur-md">
         <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
           <button className="grid size-10 place-items-center rounded-xl hover:bg-canvas lg:hidden cursor-pointer" onClick={() => setMobile(true)} aria-label="Меню">

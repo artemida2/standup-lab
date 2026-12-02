@@ -27,7 +27,7 @@ export function Button({
     <button
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center font-semibold whitespace-nowrap transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer',
+        'inline-flex max-w-full items-center justify-center font-semibold whitespace-nowrap transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer',
         v[variant],
         s[size],
         className,
