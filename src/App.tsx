@@ -23,7 +23,7 @@ export function App() {
   }[route]
   return (
     <Layout>
-      <div key={route} className="animate-fade-up">
+      <div key={route} className="fade-in">
         {page}
       </div>
     </Layout>

@@ -1,19 +1,25 @@
 import { useState } from 'react'
-import { Bookmark, BookmarkCheck, ChevronDown, Lightbulb, PenLine, Sparkles, Stethoscope, Trash2, Wand2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Trash2 } from 'lucide-react'
 import { useStore } from '../store/store'
 import { developIdea, generateIdeas, ideaToJoke } from '../ai/engine'
 import { STYLES, TOPICS } from '../config'
 import type { HumorStyle, IdeaDraft, Topic } from '../types'
-import { Button, Card, Chips, Empty, Label, PageHeader, SourceNote, Thinking, ago, cx } from '../components/ui'
+import { Button, Empty, Field, PageTitle, Section, Segmented, Select, SourceNote, Thinking, ago } from '../components/ui'
 
-const ABSURD = ['', 'Бытовая правда', 'Лёгкое преувеличение', 'Гипербола', 'Смелый абсурд', 'Полный сюр']
+const COUNT = 6
+const ABSURD: [string, string][] = [
+  ['1', 'Быт'],
+  ['2', 'Чуть'],
+  ['3', 'Гипербола'],
+  ['4', 'Смело'],
+  ['5', 'Сюр'],
+]
 
 export function IdeaGenerator() {
   const { settings, ideas, addIdea, deleteIdea, addJoke, sendTo, toast, log } = useStore()
   const [topic, setTopic] = useState<Topic>('it')
-  const [count, setCount] = useState(6)
   const [style, setStyle] = useState<HumorStyle>('observe')
-  const [absurd, setAbsurd] = useState(2)
+  const [absurd, setAbsurd] = useState('2')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<IdeaDraft[]>([])
   const [source, setSource] = useState<{ s: 'llm' | 'demo'; e?: string }>({ s: 'demo' })
@@ -24,14 +30,14 @@ export function IdeaGenerator() {
   const run = async () => {
     setLoading(true)
     setResult([])
-    const r = await generateIdeas(settings, topic, count, style, absurd)
+    const r = await generateIdeas(settings, topic, COUNT, style, +absurd)
     setResult(r.data)
     setSource({ s: r.source, e: r.error })
     setSaved(new Set())
     setOpen({})
     setMade({})
     setLoading(false)
-    log('idea', `Сгенерировали ${r.data.length} идей на тему «${TOPICS[topic]}»`)
+    log('idea', `Сгенерировали идеи на тему «${TOPICS[topic]}»`)
   }
 
   const save = (i: IdeaDraft) => {
@@ -43,8 +49,7 @@ export function IdeaGenerator() {
 
   const develop = async (text: string) => {
     if (open[text]) {
-      const { [text]: _, ...rest } = open
-      setOpen(rest)
+      setOpen(({ [text]: _drop, ...rest }) => rest)
       return
     }
     setOpen((o) => ({ ...o, [text]: 'loading' }))
@@ -57,155 +62,136 @@ export function IdeaGenerator() {
     const r = await ideaToJoke(settings, text, t)
     const j = addJoke({ title: r.data.title, text: r.data.text, topic: t, style, status: 'draft' })
     setMade((m) => ({ ...m, [text]: j.text }))
-    toast('Черновик шутки добавлен в библиотеку')
+    toast('Черновик в библиотеке')
+  }
+
+  const remove = (id: string) => {
+    const idea = ideas.find((i) => i.id === id)
+    deleteIdea(id)
+    if (idea) toast('Идея удалена', 'info', { label: 'Вернуть', run: () => addIdea({ text: idea.text, angle: idea.angle, topic: idea.topic }) })
   }
 
   return (
     <div>
-      <PageHeader
-        icon={<Lightbulb className="size-6" />}
-        title="Генератор идей"
-        subtitle="Необычные наблюдения и комедийные заходы, из которых вырастают шутки. Без тёщ, понедельников и «мужчин против женщин»."
-      />
+      <PageTitle title="Генератор идей" subtitle="Наблюдения и заходы, из которых вырастают шутки. Без тёщ, понедельников и «мужчин против женщин»." />
 
-      <Card className="p-5 sm:p-6">
-        <Label>Тема</Label>
-        <Chips options={TOPICS} value={topic} onChange={setTopic} />
-        <div className="mt-6 grid gap-6 lg:grid-cols-3">
-          <div>
-            <Label>Стиль юмора</Label>
-            <Chips options={STYLES} value={style} onChange={setStyle} size="sm" />
-          </div>
-          <div>
-            <Label>Количество идей: {count}</Label>
-            <input type="range" min={5} max={10} value={count} onChange={(e) => setCount(+e.target.value)} className="w-full accent-[#ff0032] cursor-pointer" />
-            <div className="mt-1 flex justify-between text-xs text-muted">
-              <span>5</span>
-              <span>10</span>
-            </div>
-          </div>
-          <div>
-            <Label>Уровень абсурда: {ABSURD[absurd]}</Label>
-            <div className="flex gap-1.5">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setAbsurd(n)}
-                  className={cx('h-9 flex-1 rounded-lg border text-sm font-bold transition cursor-pointer', n <= absurd ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted hover:border-ink/30')}
-                  aria-label={ABSURD[n]}
-                >
-                  {n}
-                </button>
+      <Section>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Тема">
+            <Select value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
+              {Object.entries(TOPICS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
               ))}
-            </div>
-          </div>
+            </Select>
+          </Field>
+          <Field label="Стиль юмора">
+            <Select value={style} onChange={(e) => setStyle(e.target.value as HumorStyle)}>
+              {Object.entries(STYLES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Button size="lg" onClick={run} disabled={loading} icon={<Sparkles className="size-5" />}>
-            {loading ? 'Генерирую…' : 'Сгенерировать идеи'}
+        <div className="mt-4">
+          <span className="mb-1.5 block text-[13px] text-muted">Степень абсурда</span>
+          <Segmented options={ABSURD} value={absurd} onChange={setAbsurd} className="w-full" />
+        </div>
+        <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
+          {result.length > 0 ? <SourceNote source={source.s} error={source.e} /> : <span className="text-[13px] text-muted">{COUNT} идей за раз</span>}
+          <Button onClick={run} disabled={loading}>
+            {loading ? 'Ищу…' : result.length ? 'Ещё идеи' : 'Найти идеи'}
           </Button>
-          {result.length > 0 && <SourceNote source={source.s} error={source.e} />}
         </div>
-      </Card>
+      </Section>
 
-      {loading && (
-        <div className="mt-6">
-          <Thinking text="Ищу неочевидные заходы" />
-        </div>
-      )}
+      {loading && <Thinking text="Подбираю заходы" />}
 
       {result.length > 0 && !loading && (
-        <div className="mt-6 grid gap-3 md:grid-cols-2 stagger">
-          {result.map((i, n) => (
-            <Card key={i.text} className="flex flex-col p-5">
-              <div className="flex items-start gap-3">
-                <span className="font-display text-2xl font-bold text-line">{String(n + 1).padStart(2, '0')}</span>
-                <div className="flex-1">
-                  <p className="text-[16px] font-medium leading-relaxed">{i.text}</p>
-                  <p className="mt-2 text-xs font-medium text-brand">{i.angle}</p>
-                </div>
-              </div>
-
-              {open[i.text] && (
-                <div className="mt-4 rounded-xl bg-canvas p-4">
-                  {open[i.text] === 'loading' ? (
-                    <div className="text-sm text-muted">Думаю, куда развить…</div>
-                  ) : (
-                    <ul className="space-y-2 text-sm">
-                      {(open[i.text] as string[]).map((s) => (
-                        <li key={s} className="flex gap-2">
-                          <span className="text-brand">→</span>
-                          {s}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              {made[i.text] && made[i.text] !== 'loading' && (
-                <div className="mt-4 rounded-xl border border-ok/30 bg-[#f0fbf5] p-4 animate-fade-up">
-                  <div className="mb-1 text-xs font-semibold text-[#067647]">Черновик в библиотеке</div>
-                  <p className="text-sm">{made[i.text]}</p>
-                  <Button className="mt-3" size="sm" variant="dark" onClick={() => sendTo('doctor', made[i.text])} icon={<Stethoscope className="size-3.5" />}>
-                    Разобрать у Доктора
-                  </Button>
-                </div>
-              )}
-
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-                <Button size="sm" variant={saved.has(i.text) ? 'soft' : 'outline'} onClick={() => save(i)} icon={saved.has(i.text) ? <BookmarkCheck className="size-3.5" /> : <Bookmark className="size-3.5" />}>
-                  {saved.has(i.text) ? 'Сохранено' : 'Сохранить'}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => develop(i.text)} icon={<ChevronDown className={cx('size-3.5 transition', open[i.text] && 'rotate-180')} />}>
-                  Доработать
-                </Button>
-                <Button size="sm" variant="outline" disabled={made[i.text] === 'loading'} onClick={() => toJoke(i.text)} icon={<Wand2 className="size-3.5" />}>
-                  {made[i.text] === 'loading' ? 'Пишу…' : 'В шутку'}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => sendTo('doctor', i.text)} icon={<Stethoscope className="size-3.5" />}>
-                  Доктору
-                </Button>
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {/* Сохранённые идеи */}
-      <section className="mt-10">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-lg font-bold">Мои идеи</h2>
-          <span className="text-sm text-muted">{ideas.length} сохранено</span>
-        </div>
-        {ideas.length === 0 ? (
-          <Empty icon={<Lightbulb className="size-5" />} title="Пока пусто" text="Сохраняйте понравившиеся идеи, чтобы вернуться к ним позже." />
-        ) : (
-          <Card className="divide-y divide-line">
-            {ideas.map((i) => (
-              <div key={i.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-                <div className="flex-1">
-                  <p className="text-[15px]">{i.text}</p>
-                  <p className="mt-1 text-xs text-muted">
-                    {TOPICS[i.topic]} {i.angle && `· ${i.angle}`} · {ago(i.createdAt)}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => toJoke(i.text, i.topic)} icon={<PenLine className="size-3.5" />}>
-                    В шутку
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => sendTo('doctor', i.text)} icon={<Stethoscope className="size-3.5" />}>
-                    Доктору
-                  </Button>
-                  <button onClick={() => deleteIdea(i.id)} className="grid size-8 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-brand cursor-pointer" aria-label="Удалить идею">
-                    <Trash2 className="size-4" />
+        <Section title="Заходы" flush className="fade-in">
+          <div className="hairline">
+            {result.map((i) => (
+              <div key={i.text} className="px-4 py-4">
+                <div className="flex items-start gap-3">
+                  <p className="flex-1 text-[16px] leading-snug">{i.text}</p>
+                  <button
+                    onClick={() => save(i)}
+                    className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fill hover:text-ink cursor-pointer"
+                    aria-label={saved.has(i.text) ? 'Сохранено' : 'Сохранить идею'}
+                  >
+                    {saved.has(i.text) ? <BookmarkCheck className="size-[18px] text-brand" /> : <Bookmark className="size-[18px]" />}
                   </button>
+                </div>
+                <p className="mt-1 text-[13px] text-muted">{i.angle}</p>
+
+                {open[i.text] && (
+                  <ul className="mt-3 space-y-1.5 rounded-[10px] bg-fill px-3.5 py-3 text-[14px] leading-snug text-ink-2">
+                    {open[i.text] === 'loading' ? (
+                      <li className="text-muted">Думаю…</li>
+                    ) : (
+                      (open[i.text] as string[]).map((s) => <li key={s}>{s}</li>)
+                    )}
+                  </ul>
+                )}
+
+                {made[i.text] && made[i.text] !== 'loading' && (
+                  <div className="mt-3 rounded-[10px] bg-ok-tint px-3.5 py-3 fade-in">
+                    <p className="text-[14px] leading-snug">{made[i.text]}</p>
+                    <button onClick={() => sendTo('doctor', made[i.text])} className="mt-1.5 text-[14px] font-medium text-brand hover:underline cursor-pointer">
+                      Разобрать черновик
+                    </button>
+                  </div>
+                )}
+
+                <div className="-ml-3 mt-2 flex flex-wrap">
+                  <Button variant="plain" size="sm" onClick={() => sendTo('doctor', i.text)}>
+                    Разобрать
+                  </Button>
+                  <Button variant="plain" size="sm" disabled={made[i.text] === 'loading'} onClick={() => toJoke(i.text)}>
+                    {made[i.text] === 'loading' ? 'Пишу…' : 'Сделать шутку'}
+                  </Button>
+                  <Button variant="plain" size="sm" onClick={() => develop(i.text)}>
+                    {open[i.text] ? 'Свернуть' : 'Как развить'}
+                  </Button>
                 </div>
               </div>
             ))}
-          </Card>
+          </div>
+        </Section>
+      )}
+
+      <Section title={`Сохранённые идеи · ${ideas.length}`} flush>
+        {ideas.length === 0 ? (
+          <Empty title="Пока пусто" text="Нажмите на закладку у идеи, чтобы вернуться к ней позже." />
+        ) : (
+          <div className="hairline">
+            {ideas.map((i) => (
+              <div key={i.id} className="flex items-start gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] leading-snug">{i.text}</p>
+                  <p className="mt-0.5 text-[13px] text-muted">
+                    {TOPICS[i.topic]} · {ago(i.createdAt)}
+                  </p>
+                  <div className="-ml-3 mt-1 flex">
+                    <Button variant="plain" size="sm" onClick={() => sendTo('doctor', i.text)}>
+                      Разобрать
+                    </Button>
+                    <Button variant="plain" size="sm" onClick={() => toJoke(i.text, i.topic)}>
+                      Сделать шутку
+                    </Button>
+                  </div>
+                </div>
+                <button onClick={() => remove(i.id)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fill hover:text-brand cursor-pointer" aria-label="Удалить идею">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
-      </section>
+      </Section>
     </div>
   )
 }

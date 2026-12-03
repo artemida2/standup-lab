@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, KeyRound, Plug, RotateCcw, Settings, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useStore } from '../store/store'
 import { ping } from '../ai/engine'
 import { DEFAULT_AI } from '../config'
 import type { AISettings } from '../types'
-import { Button, Card, Label, PageHeader, cx, inputCls } from '../components/ui'
+import { Button, Field, PageTitle, Section, Segmented, Sheet, cx, inputCls } from '../components/ui'
 
 const PRESETS: { id: string; name: string; baseUrl: string; model: string; hint: string }[] = [
-  { id: 'openai', name: 'OpenAI', baseUrl: DEFAULT_AI.baseUrl, model: DEFAULT_AI.model, hint: 'Ключ вида sk-…' },
-  { id: 'mws', name: 'MWS GPT', baseUrl: '', model: '', hint: 'OpenAI-совместимый API. Адрес и модель возьмите в документации MWS GPT.' },
-  { id: 'proxy', name: 'Свой backend', baseUrl: '', model: DEFAULT_AI.model, hint: 'Прокси, который сам добавляет ключ. Поле ключа можно оставить пустым.' },
+  { id: 'openai', name: 'OpenAI', baseUrl: DEFAULT_AI.baseUrl, model: DEFAULT_AI.model, hint: 'Ключ начинается с sk-' },
+  { id: 'mws', name: 'MWS GPT', baseUrl: '', model: '', hint: 'OpenAI-совместимый API. Адрес и модель есть в документации MWS GPT.' },
+  { id: 'proxy', name: 'Свой сервер', baseUrl: '', model: DEFAULT_AI.model, hint: 'Прокси сам добавляет ключ, поле ключа можно оставить пустым.' },
 ]
 
 export function SettingsPage() {
@@ -18,6 +18,10 @@ export function SettingsPage() {
   const [show, setShow] = useState(false)
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [preset, setPreset] = useState('openai')
+  const [confirmReset, setConfirmReset] = useState(false)
+
+  const dirty = JSON.stringify(s) !== JSON.stringify(settings)
 
   const save = (next = s) => {
     setSettings(next)
@@ -36,133 +40,120 @@ export function SettingsPage() {
     setBusy(false)
   }
 
+  const pick = (id: string) => {
+    const p = PRESETS.find((x) => x.id === id)!
+    setPreset(id)
+    setS({ ...s, baseUrl: p.baseUrl || s.baseUrl, model: p.model || s.model })
+  }
+
   return (
-    <div className="max-w-3xl">
-      <PageHeader icon={<Settings className="size-6" />} title="Подключение ИИ" subtitle="Работайте в демо-режиме без сети или подключите языковую модель через OpenAI-совместимый API." />
+    <div className="max-w-[640px]">
+      <PageTitle title="Настройки" subtitle="Работайте без сети на демо-движке или подключите языковую модель с OpenAI-совместимым API." />
 
-      <Card className="p-6">
-        <Label>Режим</Label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[
-            { id: 'demo' as const, title: 'Демо-движок', text: 'Готовые сценарии и эвристики. Работает офлайн, мгновенно, без ключа.' },
-            { id: 'llm' as const, title: 'Языковая модель', text: 'Настоящие ответы модели. При ошибке автоматически включается демо-ответ.' },
-          ].map((m) => (
-            <button
-              key={m.id}
-              onClick={() => setS({ ...s, mode: m.id })}
-              className={cx('rounded-2xl border-2 p-4 text-left transition cursor-pointer', s.mode === m.id ? 'border-ink' : 'border-line hover:border-ink/30')}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">{m.title}</span>
-                <span className={cx('size-4 rounded-full border-2', s.mode === m.id ? 'border-[5px] border-ink' : 'border-line')} />
-              </div>
-              <p className="mt-1 text-sm text-muted">{m.text}</p>
-            </button>
-          ))}
-        </div>
+      <Section
+        title="Режим"
+        footer={s.mode === 'demo' ? 'Готовые сценарии и правила. Работает офлайн и сразу, ключ не нужен.' : 'Ответы настоящей модели. Если она не ответит, приложение покажет демо-ответ.'}
+      >
+        <Segmented
+          options={[
+            ['demo', 'Демо-движок'],
+            ['llm', 'Языковая модель'],
+          ]}
+          value={s.mode}
+          onChange={(m) => setS({ ...s, mode: m })}
+          className="flex w-full"
+        />
+      </Section>
 
-        {s.mode === 'llm' && (
-          <div className="mt-6 space-y-4 animate-fade-up">
+      {s.mode === 'llm' && (
+        <Section
+          title="Подключение"
+          footer="Ключ хранится только в этом браузере и уходит напрямую провайдеру. В код и репозиторий он не попадает. Для публичного стенда надёжнее свой сервер, который подставит ключ сам."
+          className="fade-in"
+        >
+          <div className="space-y-4">
             <div>
-              <Label>Провайдер</Label>
-              <div className="flex flex-wrap gap-2">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => setS({ ...s, baseUrl: p.baseUrl || s.baseUrl, model: p.model || s.model })}
-                    className="rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-medium hover:border-ink/30 cursor-pointer"
-                    title={p.hint}
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
+              <span className="mb-1.5 block text-[13px] text-muted">Провайдер</span>
+              <Segmented options={PRESETS.map((p) => [p.id, p.name] as [string, string])} value={preset} onChange={pick} className="flex w-full" />
+              <p className="mt-1.5 text-[13px] text-muted">{PRESETS.find((p) => p.id === preset)?.hint}</p>
             </div>
-            <div>
-              <Label>Адрес API (base URL)</Label>
-              <input value={s.baseUrl} onChange={(e) => setS({ ...s, baseUrl: e.target.value })} placeholder="https://api.openai.com/v1" className={inputCls} />
-              <div className="mt-1 text-xs text-muted">Запрос уходит на {`{base URL}`}/chat/completions</div>
-            </div>
-            <div>
-              <Label>Модель</Label>
-              <input value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} placeholder="gpt-4o-mini" className={inputCls} />
-            </div>
-            <div>
-              <Label>API-ключ</Label>
+            <Field label="Адрес API">
+              <input value={s.baseUrl} onChange={(e) => setS({ ...s, baseUrl: e.target.value })} placeholder="https://api.openai.com/v1" className={inputCls} spellCheck={false} />
+            </Field>
+            <Field label="Модель">
+              <input value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} placeholder="gpt-4o-mini" className={inputCls} spellCheck={false} />
+            </Field>
+            <Field label="Ключ API">
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
                 <input
                   type={show ? 'text' : 'password'}
                   value={s.apiKey}
                   onChange={(e) => setS({ ...s, apiKey: e.target.value })}
-                  placeholder="Вставьте ключ сюда"
+                  placeholder="Вставьте ключ"
                   autoComplete="off"
                   spellCheck={false}
-                  className={cx(inputCls, 'pl-10 pr-11 font-mono text-sm')}
+                  className={cx(inputCls, 'pr-11 font-mono text-[14px]')}
                 />
-                <button onClick={() => setShow(!show)} className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-canvas cursor-pointer" aria-label="Показать ключ">
+                <button
+                  type="button"
+                  onClick={() => setShow(!show)}
+                  className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-fill-2 cursor-pointer"
+                  aria-label={show ? 'Скрыть ключ' : 'Показать ключ'}
+                >
                   {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
-            </div>
-
-            <div className="flex items-start gap-3 rounded-xl bg-canvas p-4 text-sm">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ok" />
-              <div className="text-ink/80">
-                Ключ хранится <b>только в этом браузере</b> (localStorage) и отправляется напрямую провайдеру. В код и репозиторий он не попадает. Для публичного стенда
-                лучше указать адрес своего backend-прокси, который сам подставит ключ.
-              </div>
-            </div>
-
+            </Field>
             {test && (
-              <div className={cx('flex items-start gap-2 rounded-xl p-3 text-sm', test.ok ? 'bg-[#e7f8ef] text-[#067647]' : 'bg-brand-soft text-brand')}>
-                {test.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <Plug className="mt-0.5 size-4 shrink-0" />}
-                <span className="break-all">{test.text}</span>
-              </div>
+              <p role="status" className={cx('break-all rounded-[10px] px-3.5 py-2.5 text-[14px]', test.ok ? 'bg-ok-tint text-ok' : 'bg-brand-tint text-brand')}>
+                {test.text}
+              </p>
             )}
-          </div>
-        )}
-
-        <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-5">
-          <Button onClick={() => save()} icon={<Sparkles className="size-4" />}>
-            Сохранить
-          </Button>
-          {s.mode === 'llm' && (
-            <Button variant="outline" onClick={check} disabled={busy || !s.baseUrl} icon={<Plug className="size-4" />}>
+            <Button variant="secondary" onClick={check} disabled={busy || !s.baseUrl}>
               {busy ? 'Проверяю…' : 'Проверить подключение'}
             </Button>
-          )}
-          {settings.apiKey && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                const next = { ...s, apiKey: '', mode: 'demo' as const }
-                setS(next)
-                save(next)
-              }}
-              icon={<Trash2 className="size-4" />}
-            >
-              Удалить ключ
-            </Button>
-          )}
-        </div>
-      </Card>
+          </div>
+        </Section>
+      )}
 
-      <Card className="mt-6 flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
-        <div className="flex-1">
-          <div className="font-semibold">Демо-данные</div>
-          <p className="mt-1 text-sm text-muted">Вернуть исходные шутки, идеи, выступление и ленту. Пригодится перед показом жюри.</p>
-        </div>
-        <Button
-          variant="outline"
-          onClick={() => {
-            if (confirm('Сбросить все данные к демонстрационным?')) resetDemo()
-          }}
-          icon={<RotateCcw className="size-4" />}
-        >
-          Сбросить демо
+      <div className="mb-10 flex flex-wrap gap-2">
+        {dirty ? <Button onClick={() => save()}>Сохранить</Button> : <span className="self-center px-1 text-[13px] text-muted">Изменений нет</span>}
+        {settings.apiKey && (
+          <Button
+            variant="danger"
+            onClick={() => {
+              const next = { ...s, apiKey: '', mode: 'demo' as const }
+              setS(next)
+              save(next)
+            }}
+          >
+            Удалить ключ
+          </Button>
+        )}
+      </div>
+
+      <Section title="Данные" footer="Вернёт исходные шутки, идеи, выступление и ленту. Удобно перед показом жюри.">
+        <Button variant="danger" className="-ml-3" onClick={() => setConfirmReset(true)}>
+          Сбросить к демо-данным
         </Button>
-      </Card>
+      </Section>
+
+      <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="Сбросить данные?">
+        <p className="text-[15px] text-ink-2">Все ваши шутки, идеи и выступления заменятся демонстрационными. Отменить это нельзя. Ключ и настройки модели останутся.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setConfirmReset(false)}>
+            Отмена
+          </Button>
+          <Button
+            onClick={() => {
+              resetDemo()
+              setConfirmReset(false)
+            }}
+          >
+            Сбросить
+          </Button>
+        </div>
+      </Sheet>
     </div>
   )
 }

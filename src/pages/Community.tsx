@@ -1,33 +1,36 @@
 import { useState } from 'react'
-import { Award, BookOpen, CalendarDays, Heart, MapPin, MessageCircle, Send, Sparkles, Trophy, Users } from 'lucide-react'
+import { Heart, MessageCircle } from 'lucide-react'
 import { useStore } from '../store/store'
 import { analyzeJoke } from '../ai/engine'
 import { COMMUNITY, PROFILE, TOPICS } from '../config'
 import { tips } from '../data/seed'
 import type { Post, Topic } from '../types'
-import { Button, Card, PageHeader, ago, cx, fmtDate, inputCls } from '../components/ui'
+import { Button, Field, PageTitle, Section, Segmented, Select, Sheet, ago, cx, fmtDate, fmtTime, inputCls } from '../components/ui'
 
-type Tab = 'feed' | 'challenges' | 'mics' | 'best' | 'learn'
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'feed', label: 'Лента' },
-  { id: 'challenges', label: 'Челленджи' },
-  { id: 'mics', label: 'Открытые микрофоны' },
-  { id: 'best', label: 'Лучшее' },
-  { id: 'learn', label: 'Начинающим' },
+type Tab = 'feed' | 'mics' | 'challenges' | 'learn'
+const TABS: [Tab, string][] = [
+  ['feed', 'Лента'],
+  ['mics', 'Микрофоны'],
+  ['challenges', 'Челленджи'],
+  ['learn', 'Новичкам'],
 ]
 
 const GLOSSARY = [
   ['Сетап', 'Подводка, которая создаёт у зала ожидание.'],
   ['Панч', 'Поворот, ломающий ожидание. Смех приходится на него.'],
-  ['Тег (добивка)', 'Дополнительный панч на той же теме сразу после основного.'],
+  ['Тег', 'Добивка: ещё один панч на ту же тему сразу после основного.'],
   ['Коллбэк', 'Возврат к образу из прошлой шутки. Обычно ставят в финал.'],
-  ['LPM', 'Laughs per minute: сколько раз в минуту смеётся зал.'],
-  ['Бит', 'Короткая пауза перед панчем, чтобы зал успел «догнать».'],
+  ['LPM', 'Laughs per minute, сколько раз в минуту смеётся зал.'],
+  ['Бит', 'Короткая пауза перед панчем, чтобы зал успел догнать.'],
 ]
+
+const AI_AUTHOR = 'Редактор STANDUP LAB'
+const isAI = (a: string) => a.startsWith('ИИ') || a === AI_AUTHOR
 
 export function Community() {
   const { posts, challenges, openMics, jokes, addPost, toggleLike, addComment, toggleMic, joinChallenge, settings, toast, log } = useStore()
   const [tab, setTab] = useState<Tab>('feed')
+  const [sort, setSort] = useState<'new' | 'top'>('new')
   const [composer, setComposer] = useState(false)
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
@@ -49,291 +52,225 @@ export function Community() {
     setChallengeId('')
     setComposer(false)
     setTab('feed')
+    setSort('new')
   }
 
   const openComposer = (chId = '') => {
     setChallengeId(chId)
     setComposer(true)
-    setTab('feed')
-    setTimeout(() => document.getElementById('composer')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
   }
 
-  const best = [...posts].sort((a, b) => b.likes - a.likes).slice(0, 3)
+  const feed = sort === 'top' ? [...posts].sort((a, b) => b.likes - a.likes) : posts
+  const tip = tips[new Date().getDate() % tips.length]
 
   return (
     <div>
-      <PageHeader
-        icon={<Users className="size-6" />}
+      <PageTitle
         title="Комьюнити"
-        subtitle={`${COMMUNITY.name}: делимся материалом, разбираем друг друга, выходим на сцену вместе. ИИ ускоряет работу, а проверяют шутку люди.`}
-        actions={
-          <Button onClick={() => openComposer()} icon={<Send className="size-4" />}>
-            Опубликовать шутку
-          </Button>
-        }
+        subtitle={`${COMMUNITY.name}, ${COMMUNITY.members} участников. Модель помогает с черновиком, а проверяют шутку люди.`}
+        actions={<Button onClick={() => openComposer()}>Показать шутку</Button>}
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <Card className="flex items-center gap-4 p-4">
-          <span className="grid size-11 place-items-center rounded-xl bg-canvas">
-            <Users className="size-5" />
-          </span>
-          <div>
-            <div className="font-display text-xl font-bold">{COMMUNITY.members}</div>
-            <div className="text-xs text-muted">участников гильдии</div>
-          </div>
-        </Card>
-        <Card className="flex items-center gap-4 p-4">
-          <span className="grid size-11 place-items-center rounded-xl bg-canvas">
-            <CalendarDays className="size-5" />
-          </span>
-          <div>
-            <div className="font-display text-xl font-bold">{openMics.length}</div>
-            <div className="text-xs text-muted">ближайших микрофона</div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-semibold">Разбор за разбор</span>
-            <span className="text-xs text-muted">{Math.min(myReviews, 3)}/3</span>
-          </div>
-          <div className="mt-2 flex gap-1.5">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className={cx('h-2 flex-1 rounded-full transition', i < myReviews ? 'bg-brand' : 'bg-canvas')} />
-            ))}
-          </div>
-          <div className="mt-2 text-xs text-muted">{myReviews >= 3 ? 'Ваша следующая шутка получит приоритетный разбор' : 'Разберите 3 чужие шутки и получите приоритетный разбор своей'}</div>
-        </Card>
-      </div>
-
-      <div className="mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={cx('h-10 shrink-0 rounded-xl px-4 text-sm font-semibold transition cursor-pointer', tab === t.id ? 'bg-ink text-white' : 'text-muted hover:text-ink')}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Segmented options={TABS} value={tab} onChange={setTab} className="mb-6 flex w-full sm:w-auto" />
 
       {tab === 'feed' && (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="space-y-4">
-            {composer && (
-              <Card id="composer" className="scroll-mt-24 p-5 animate-fade-up">
-                <div className="mb-4 flex items-center justify-between">
-                  <h3 className="font-display text-base font-bold">Новая публикация</h3>
-                  <select
-                    className="h-8 rounded-lg border border-line bg-white px-2 text-xs cursor-pointer"
-                    value=""
-                    onChange={(e) => {
-                      const j = jokes.find((x) => x.id === e.target.value)
-                      if (j) {
-                        setText(j.text)
-                        setTitle(j.title)
-                        setTopic(j.topic)
-                      }
-                    }}
-                  >
-                    <option value="">Из библиотеки…</option>
-                    {jokes.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-3">
-                  <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название" className={inputCls} />
-                  <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Текст шутки" className={cx(inputCls, 'resize-y')} />
-                  <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Какой фидбек нужен? Например: «Работает ли панч?»" className={inputCls} />
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <select value={topic} onChange={(e) => setTopic(e.target.value as Topic)} className={cx(inputCls, 'cursor-pointer')}>
-                      {Object.entries(TOPICS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                    <select value={challengeId} onChange={(e) => setChallengeId(e.target.value)} className={cx(inputCls, 'cursor-pointer')}>
-                      <option value="">Без челленджа</option>
-                      {challenges.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          Челлендж: {c.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="ghost" onClick={() => setComposer(false)}>
-                      Отмена
-                    </Button>
-                    <Button onClick={publish} icon={<Send className="size-4" />}>
-                      Опубликовать
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            )}
-            {posts.map((p) => (
-              <PostCard key={p.id} post={p} onLike={() => toggleLike(p.id)} onComment={(t) => addComment(p.id, t)} challenge={challenges.find((c) => c.id === p.challengeId)?.title} aiReview={async () => {
-                const r = await analyzeJoke(settings, p.text, p.topic, 'observe')
-                addComment(p.id, `${r.data.verdict} Совет: ${r.data.recommendations[0]}`, 'ИИ-редактор STANDUP LAB')
-              }} />
+        <>
+          <Section
+            title="Разбор за разбор"
+            footer={myReviews >= 3 ? 'Ваша следующая шутка получит разбор первой.' : 'Разберите три чужие шутки, и вашу разберут первой.'}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex flex-1 gap-1.5">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className={cx('h-1.5 flex-1 rounded-full transition-colors', i < myReviews ? 'bg-ink' : 'bg-fill-2')} />
+                ))}
+              </div>
+              <span className="tabular text-[13px] text-muted">{Math.min(myReviews, 3)} из 3</span>
+            </div>
+          </Section>
+
+          <div className="mb-3 flex items-center justify-between px-4">
+            <h2 className="text-[13px] font-medium text-muted">Шутки на разбор</h2>
+            <Segmented
+              options={[
+                ['new', 'Новое'],
+                ['top', 'Лучшее'],
+              ]}
+              value={sort}
+              onChange={setSort}
+            />
+          </div>
+          <div className="space-y-3">
+            {feed.map((p) => (
+              <PostCard
+                key={p.id}
+                post={p}
+                onLike={() => toggleLike(p.id)}
+                onComment={(t) => addComment(p.id, t)}
+                challenge={challenges.find((c) => c.id === p.challengeId)?.title}
+                aiReview={async () => {
+                  const r = await analyzeJoke(settings, p.text, p.topic, 'observe')
+                  addComment(p.id, `${r.data.verdict} Совет: ${r.data.recommendations[0]}`, AI_AUTHOR)
+                }}
+              />
             ))}
           </div>
-          <div className="space-y-4">
-            <Card className="p-5">
-              <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
-                <Trophy className="size-4 text-brand" /> Челлендж недели
-              </h3>
-              <div className="font-semibold">{challenges[0].title}</div>
-              <p className="mt-1 text-sm text-muted">{challenges[0].description}</p>
-              <div className="mt-3 flex items-center justify-between text-xs text-muted">
-                <span>{challenges[0].participants} участников</span>
-                <span>до {new Date(challenges[0].deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</span>
-              </div>
-              <Button className="mt-4 w-full" variant="dark" size="sm" onClick={() => openComposer(challenges[0].id)}>
-                Участвовать
-              </Button>
-            </Card>
-            <Card className="p-5">
-              <h3 className="mb-3 font-display text-base font-bold">Совет дня</h3>
-              <div className="text-sm font-semibold">{tips[new Date().getDate() % tips.length].title}</div>
-              <p className="mt-1 text-sm text-muted">{tips[new Date().getDate() % tips.length].text}</p>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      {tab === 'challenges' && (
-        <div className="grid gap-4 md:grid-cols-3 stagger">
-          {challenges.map((c, i) => (
-            <Card key={c.id} className={cx('flex flex-col p-6', i === 0 && 'border-ink bg-ink text-white')}>
-              <Trophy className={cx('size-6', i === 0 ? 'text-brand' : 'text-muted')} />
-              <div className="mt-4 font-display text-lg font-bold">{c.title}</div>
-              <p className={cx('mt-2 flex-1 text-sm', i === 0 ? 'text-white/70' : 'text-muted')}>{c.description}</p>
-              <div className={cx('mt-4 space-y-1 text-xs', i === 0 ? 'text-white/60' : 'text-muted')}>
-                <div>🏆 {c.prize}</div>
-                <div>
-                  👥 {c.participants} участников · до {new Date(c.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
-                </div>
-              </div>
-              <Button className="mt-5" variant={i === 0 ? 'primary' : 'outline'} onClick={() => openComposer(c.id)}>
-                Участвовать
-              </Button>
-            </Card>
-          ))}
-        </div>
+        </>
       )}
 
       {tab === 'mics' && (
-        <div className="space-y-3 stagger">
-          {openMics.map((m) => {
-            const full = m.taken >= m.slots && !m.joined
-            return (
-              <Card key={m.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
-                <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-canvas text-center">
-                  <div>
-                    <div className="font-display text-xl font-bold leading-none">{new Date(m.date).getDate()}</div>
-                    <div className="text-[11px] text-muted">{new Date(m.date).toLocaleDateString('ru-RU', { month: 'short' })}</div>
+        <Section footer="Расписание демонстрационное. В рабочей версии берётся из календаря гильдии." flush>
+          <div className="hairline">
+            {openMics.map((m) => {
+              const full = m.taken >= m.slots && !m.joined
+              const d = new Date(m.date)
+              return (
+                <div key={m.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="w-11 shrink-0 text-center">
+                    <div className="tabular font-title text-[22px] font-bold leading-none">{d.getDate()}</div>
+                    <div className="text-[12px] text-muted">{d.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '')}</div>
                   </div>
-                </div>
-                <div className="flex-1">
-                  <div className="font-semibold">{m.title}</div>
-                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-                    <span>
-                      {fmtDate(m.date)}, {new Date(m.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="size-3.5" />
-                      {m.place}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex items-center gap-3">
-                    <div className="h-1.5 w-40 overflow-hidden rounded-full bg-canvas">
-                      <div className="h-full rounded-full bg-ink" style={{ width: `${(m.taken / m.slots) * 100}%` }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-medium leading-snug">{m.title}</div>
+                    <div className="text-[13px] leading-snug text-muted">
+                      {fmtDate(m.date).split(',')[0]}, {fmtTime(m.date)} · {m.place}
                     </div>
-                    <span className="text-xs text-muted">
-                      {m.taken}/{m.slots} слотов
-                    </span>
+                    <div className="tabular text-[13px] text-muted">
+                      Свободно {Math.max(0, m.slots - m.taken)} из {m.slots}
+                    </div>
                   </div>
+                  <Button
+                    size="sm"
+                    variant={m.joined ? 'secondary' : 'primary'}
+                    disabled={full}
+                    onClick={() => {
+                      toggleMic(m.id)
+                      toast(m.joined ? 'Запись отменена' : 'Вы записаны, слот на 5 минут', m.joined ? 'info' : 'ok')
+                    }}
+                  >
+                    {full ? 'Мест нет' : m.joined ? 'Вы идёте' : 'Записаться'}
+                  </Button>
                 </div>
-                <Button
-                  variant={m.joined ? 'outline' : 'primary'}
-                  disabled={full}
-                  onClick={() => {
-                    toggleMic(m.id)
-                    toast(m.joined ? 'Запись отменена' : 'Вы записаны! Слот — 5 минут', m.joined ? 'info' : 'ok')
-                  }}
-                >
-                  {full ? 'Мест нет' : m.joined ? 'Отменить запись' : 'Записаться'}
-                </Button>
-              </Card>
-            )
-          })}
-          <p className="pt-2 text-xs text-muted">Расписание демонстрационное. Подключается к календарю гильдии.</p>
-        </div>
+              )
+            })}
+          </div>
+        </Section>
       )}
 
-      {tab === 'best' && (
-        <div>
-          <div className="mb-4 flex items-center gap-2">
-            <Award className="size-5 text-brand" />
-            <h2 className="font-display text-lg font-bold">Подборка недели</h2>
-          </div>
-          <div className="grid gap-4 md:grid-cols-3 stagger">
-            {best.map((p, i) => (
-              <Card key={p.id} className="relative flex flex-col p-6">
-                <span className="absolute right-5 top-4 font-display text-5xl font-extrabold text-canvas">{i + 1}</span>
-                <div className="relative text-xs font-semibold text-brand">{TOPICS[p.topic]}</div>
-                <div className="relative mt-2 font-semibold">{p.title}</div>
-                <p className="relative mt-2 flex-1 text-[15px] leading-relaxed">{p.text}</p>
-                <div className="mt-4 flex items-center justify-between text-sm text-muted">
-                  <span>{p.author}</span>
-                  <span className="flex items-center gap-1">
-                    <Heart className="size-4 fill-brand text-brand" /> {p.likes}
-                  </span>
+      {tab === 'challenges' && (
+        <Section flush>
+          <div className="hairline">
+            {challenges.map((c) => (
+              <div key={c.id} className="px-4 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[16px] font-semibold leading-snug">{c.title}</div>
+                    <p className="mt-1 text-[14px] leading-snug text-ink-2">{c.description}</p>
+                    <p className="mt-1.5 text-[13px] text-muted">
+                      {c.prize} · {c.participants} участников · до {new Date(c.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="secondary" onClick={() => openComposer(c.id)}>
+                    Участвовать
+                  </Button>
                 </div>
-              </Card>
+              </div>
             ))}
           </div>
-        </div>
+        </Section>
       )}
 
       {tab === 'learn' && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div>
-            <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold">
-              <BookOpen className="size-5" /> Советы начинающим
-            </h2>
-            <div className="space-y-3 stagger">
-              {tips.map((t, i) => (
-                <Card key={t.title} className="flex gap-4 p-5">
-                  <span className="font-display text-2xl font-bold text-brand">{i + 1}</span>
-                  <div>
-                    <div className="font-semibold">{t.title}</div>
-                    <p className="mt-1 text-sm text-muted">{t.text}</p>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </div>
-          <div>
-            <h2 className="mb-3 font-display text-lg font-bold">Словарь комика</h2>
-            <Card className="divide-y divide-line">
-              {GLOSSARY.map(([k, v]) => (
-                <div key={k} className="grid grid-cols-[120px_1fr] gap-4 p-4">
-                  <span className="font-semibold">{k}</span>
-                  <span className="text-sm text-muted">{v}</span>
+        <>
+          <Section title="Совет дня">
+            <div className="text-[16px] font-semibold">{tip.title}</div>
+            <p className="mt-1 text-[15px] leading-snug text-ink-2">{tip.text}</p>
+          </Section>
+          <Section title="С чего начать" flush>
+            <div className="hairline">
+              {tips.map((t) => (
+                <div key={t.title} className="px-4 py-3">
+                  <div className="text-[15px] font-medium">{t.title}</div>
+                  <p className="mt-0.5 text-[14px] leading-snug text-muted">{t.text}</p>
                 </div>
               ))}
-            </Card>
+            </div>
+          </Section>
+          <Section title="Словарь комика" flush>
+            <dl className="hairline">
+              {GLOSSARY.map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 px-4 py-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+                  <dt className="text-[15px] font-medium">{k}</dt>
+                  <dd className="text-[14px] leading-snug text-muted">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </Section>
+        </>
+      )}
+
+      <Sheet open={composer} onClose={() => setComposer(false)} title="Показать шутку гильдии" wide>
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <select
+              aria-label="Взять шутку из библиотеки"
+              className="cursor-pointer bg-transparent text-right text-[14px] text-brand outline-none"
+              value=""
+              onChange={(e) => {
+                const j = jokes.find((x) => x.id === e.target.value)
+                if (j) {
+                  setText(j.text)
+                  setTitle(j.title)
+                  setTopic(j.topic)
+                }
+              }}
+            >
+              <option value="">Взять из библиотеки</option>
+              {jokes.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Field label="Название">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className={cx(inputCls, 'bg-white')} />
+          </Field>
+          <Field label="Текст шутки">
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} className={cx(inputCls, 'resize-y bg-white text-[16px] leading-relaxed')} />
+          </Field>
+          <Field label="Какой фидбек нужен">
+            <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Например, работает ли панч" className={cx(inputCls, 'bg-white')} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Тема">
+              <Select value={topic} onChange={(e) => setTopic(e.target.value as Topic)} className="[&_select]:bg-white">
+                {Object.entries(TOPICS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Челлендж">
+              <Select value={challengeId} onChange={(e) => setChallengeId(e.target.value)} className="[&_select]:bg-white">
+                <option value="">Без челленджа</option>
+                {challenges.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="secondary" onClick={() => setComposer(false)}>
+              Отмена
+            </Button>
+            <Button onClick={publish}>Опубликовать</Button>
           </div>
         </div>
-      )}
+      </Sheet>
     </div>
   )
 }
@@ -342,40 +279,47 @@ function PostCard({ post, onLike, onComment, aiReview, challenge }: { post: Post
   const [val, setVal] = useState('')
   const [show, setShow] = useState(post.comments.length <= 2)
   const [busy, setBusy] = useState(false)
-  const hasAI = post.comments.some((c) => c.author.startsWith('ИИ'))
+  const hasAI = post.comments.some((c) => isAI(c.author))
+  const initials = post.author
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
   return (
-    <Card className="p-5">
+    <article className="group-box p-4 sm:p-5">
       <div className="flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-full text-sm font-bold text-white" style={{ background: post.avatar }}>
-          {post.author
-            .split(' ')
-            .map((w) => w[0])
-            .join('')
-            .slice(0, 2)}
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold text-ink-2" aria-hidden>
+          {initials}
         </span>
-        <div className="flex-1">
-          <div className="text-sm font-semibold">{post.author}</div>
-          <div className="text-xs text-muted">
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="text-[15px] font-medium">{post.author}</div>
+          <div className="truncate text-[13px] text-muted">
             {post.role} · {ago(post.createdAt)}
+            {challenge && ` · ${challenge}`}
           </div>
         </div>
-        {challenge && <span className="hidden rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand sm:inline">🏆 {challenge}</span>}
       </div>
-      <div className="mt-4 font-semibold">{post.title}</div>
+      <h3 className="mt-3 text-[16px] font-semibold">{post.title}</h3>
       <p className="mt-1 text-[16px] leading-relaxed">{post.text}</p>
-      <div className="mt-3 rounded-xl bg-canvas px-3.5 py-2 text-sm">
-        <span className="font-semibold">Нужен фидбек: </span>
-        <span className="text-ink/75">{post.ask}</span>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-line pt-3">
-        <button onClick={onLike} className={cx('flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition cursor-pointer', post.liked ? 'text-brand' : 'text-muted hover:bg-canvas')}>
-          <Heart className={cx('size-4', post.liked && 'fill-brand')} /> {post.likes}
+      <p className="mt-2 text-[14px] text-muted">Просит: {post.ask.replace(/^«|»$/g, '')}</p>
+      <div className="-ml-2 mt-3 flex items-center gap-1">
+        <button
+          onClick={onLike}
+          aria-pressed={post.liked}
+          className={cx('flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[14px] transition-colors cursor-pointer hover:bg-fill', post.liked ? 'text-brand' : 'text-muted')}
+        >
+          <Heart className={cx('size-[18px]', post.liked && 'fill-brand')} />
+          <span className="tabular">{post.likes}</span>
         </button>
-        <button onClick={() => setShow(!show)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:bg-canvas cursor-pointer">
-          <MessageCircle className="size-4" /> {post.comments.length}
+        <button onClick={() => setShow(!show)} aria-expanded={show} className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[14px] text-muted hover:bg-fill cursor-pointer">
+          <MessageCircle className="size-[18px]" />
+          <span className="tabular">{post.comments.length}</span>
         </button>
         {!hasAI && (
-          <button
+          <Button
+            variant="plain"
+            size="sm"
+            className="ml-auto"
             disabled={busy}
             onClick={async () => {
               setBusy(true)
@@ -383,25 +327,25 @@ function PostCard({ post, onLike, onComment, aiReview, challenge }: { post: Post
               setBusy(false)
               setShow(true)
             }}
-            className="ml-auto flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-brand hover:bg-brand-soft disabled:opacity-60 cursor-pointer"
           >
-            <Sparkles className="size-4" /> {busy ? 'Разбираю…' : 'ИИ-разбор'}
-          </button>
+            {busy ? 'Разбираю…' : 'Быстрый разбор'}
+          </Button>
         )}
       </div>
       {show && (
-        <div className="mt-2 space-y-2">
+        <div className="mt-2 space-y-3 border-t border-line pt-3">
           {post.comments.map((c) => (
-            <div key={c.id} className={cx('rounded-xl px-3.5 py-2.5', c.author.startsWith('ИИ') ? 'border border-brand/20 bg-brand-soft/60' : 'bg-canvas')}>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-semibold">{c.author}</span>
-                <span className="text-muted">{ago(c.createdAt)}</span>
+            <div key={c.id}>
+              <div className="flex items-baseline gap-2 text-[13px]">
+                <span className="font-medium">{isAI(c.author) ? AI_AUTHOR : c.author}</span>
+                {isAI(c.author) && <span className="text-faint">модель</span>}
+                <span className="text-faint">{ago(c.createdAt)}</span>
               </div>
-              <p className="mt-0.5 text-sm">{c.text}</p>
+              <p className="mt-0.5 text-[15px] leading-snug">{c.text}</p>
             </div>
           ))}
           <form
-            className="flex gap-2 pt-1"
+            className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault()
               if (!val.trim()) return
@@ -409,15 +353,13 @@ function PostCard({ post, onLike, onComment, aiReview, challenge }: { post: Post
               setVal('')
             }}
           >
-            <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="Конкретный совет: что убрать, что усилить" className={cx(inputCls, 'py-2 text-sm')} />
-            <Button size="md" variant="dark" type="submit" aria-label="Отправить">
-              <Send className="size-4" />
+            <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="Что убрать, что усилить" className={cx(inputCls, 'py-2')} aria-label="Комментарий" />
+            <Button size="md" variant="secondary" type="submit">
+              Ответить
             </Button>
           </form>
         </div>
       )}
-    </Card>
+    </article>
   )
 }
-
-

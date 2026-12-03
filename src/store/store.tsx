@@ -71,10 +71,15 @@ const readHash = (): Route => {
   return ROUTES.includes(h) ? h : 'home'
 }
 
+export interface ToastAction {
+  label: string
+  run: () => void
+}
 interface Toast {
   id: string
   text: string
   tone: 'ok' | 'info' | 'error'
+  action?: ToastAction
 }
 
 interface Store extends Data {
@@ -109,7 +114,9 @@ interface Store extends Data {
   readNotifications: () => void
   resetDemo: () => void
   toasts: Toast[]
-  toast: (text: string, tone?: Toast['tone']) => void
+  toast: (text: string, tone?: Toast['tone'], action?: ToastAction) => void
+  dismissToast: (id: string) => void
+  restoreJoke: (j: Joke) => void
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -139,10 +146,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
-  const toast = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
+  const toast = useCallback((text: string, tone: Toast['tone'] = 'ok', action?: ToastAction) => {
     const id = uid()
-    setToasts((t) => [...t, { id, text, tone }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200)
+    setToasts((t) => [...t.slice(-2), { id, text, tone, action }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 6000 : 3000)
   }, [])
 
   const patch = (fn: (d: Data) => Partial<Data>) => setData((d) => ({ ...d, ...fn(d) }))
@@ -285,6 +292,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       toasts,
       toast,
+      dismissToast: (id) => setToasts((t) => t.filter((x) => x.id !== id)),
+      restoreJoke: (j) => patch((d) => (d.jokes.some((x) => x.id === j.id) ? {} : { jokes: [j, ...d.jokes] })),
     }),
     [data, route, go, settings, handoff, toasts, toast, log],
   )
