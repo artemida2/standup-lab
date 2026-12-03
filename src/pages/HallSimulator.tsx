@@ -16,8 +16,8 @@ const AUD_HINT: Record<Audience, string> = {
 
 const R = {
   strong: { label: 'Смеются', color: '#008f2f' },
-  smile: { label: 'Улыбаются', color: '#6fc28b' },
-  neutral: { label: 'Нейтрально', color: '#d5d9e0' },
+  smile: { label: 'Улыбаются', color: '#6fc578' },
+  neutral: { label: 'Нейтрально', color: '#e2e5eb' },
   miss: { label: 'Не поняли', color: '#ff0032' },
 } as const
 type Reaction = keyof typeof R

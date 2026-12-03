@@ -120,7 +120,7 @@ export function JokeLibrary() {
                     >
                       <div className="text-[15px] font-medium leading-snug">{j.title}</div>
                       <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{j.text}</p>
-                      <div className="mt-2.5 flex items-center justify-between text-[12px] text-faint">
+                      <div className="mt-2.5 flex items-center justify-between text-[13px] text-faint">
                         <Rating value={j.rating} />
                         <span>
                           {j.stageRuns ? `${j.stageRuns} на сцене · ` : ''}в. {j.version}

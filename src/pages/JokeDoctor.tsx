@@ -217,7 +217,7 @@ export function JokeDoctor() {
             <div className="flex items-start gap-4">
               <div className="shrink-0 text-center">
                 <div className="tabular font-title text-[40px] font-bold leading-none">{analysis.scores.potential}</div>
-                <div className="mt-1 text-[12px] text-muted">из 10</div>
+                <div className="mt-1 text-[13px] text-muted">из 10</div>
               </div>
               <p className="text-[17px] leading-snug">{analysis.verdict}</p>
             </div>

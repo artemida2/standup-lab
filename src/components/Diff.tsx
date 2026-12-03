@@ -30,11 +30,11 @@ export function DiffView({ before, after, side }: { before: string; after: strin
         p.k === 'same' ? (
           <span key={i}>{p.t}</span>
         ) : p.k === 'del' && side === 'before' ? (
-          <del key={i} className="rounded-[3px] bg-brand-tint text-[#ad0f24] decoration-[#ad0f24]/40">
+          <del key={i} className="rounded-[3px] bg-brand-tint text-[#840818] decoration-[#840818]/40">
             {p.t}
           </del>
         ) : p.k === 'add' && side === 'after' ? (
-          <ins key={i} className="rounded-[3px] bg-ok-tint text-[#087221] no-underline">
+          <ins key={i} className="rounded-[3px] bg-ok-tint text-[#005800] no-underline">
             {p.t}
           </ins>
         ) : null,

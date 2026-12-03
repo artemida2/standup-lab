@@ -128,7 +128,7 @@ export function Community() {
                 <div key={m.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="w-11 shrink-0 text-center">
                     <div className="tabular font-title text-[22px] font-bold leading-none">{d.getDate()}</div>
-                    <div className="text-[12px] text-muted">{d.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '')}</div>
+                    <div className="text-[13px] text-muted">{d.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '')}</div>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-[15px] font-medium leading-snug">{m.title}</div>

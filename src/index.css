@@ -58,7 +58,7 @@ body {
   border-radius: 8px;
 }
 ::selection {
-  background: #ffd6de;
+  background: #ffdeda;
   color: var(--color-ink);
 }
 textarea,
@@ -67,7 +67,7 @@ input {
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: #bbc1c7 transparent;
+  scrollbar-color: #cdd1d6 transparent;
 }
 
 /* Единственное «авторское» движение: лист выезжает снизу, как в iOS */

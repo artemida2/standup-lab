@@ -132,7 +132,7 @@ function Toasts() {
                 t.action!.run()
                 dismissToast(t.id)
               }}
-              className="rounded-lg px-2 py-1 text-[15px] font-semibold text-[#ff6b85] hover:bg-white/10 cursor-pointer"
+              className="rounded-lg px-2 py-1 text-[15px] font-semibold text-[#f98983] hover:bg-white/10 cursor-pointer"
             >
               {t.action.label}
             </button>

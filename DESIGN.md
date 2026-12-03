@@ -33,6 +33,12 @@ typography:
     fontWeight: 700
     lineHeight: 1.25
     letterSpacing: "-0.01em"
+  headline-compact:
+    fontFamily: "MTS Wide, -apple-system, BlinkMacSystemFont, SF Pro Display, Segoe UI, Roboto, Arial, sans-serif"
+    fontSize: "28px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.01em"
   figure:
     fontFamily: "MTS Wide, -apple-system, BlinkMacSystemFont, SF Pro Display, Segoe UI, Roboto, Arial, sans-serif"
     fontSize: "22px"

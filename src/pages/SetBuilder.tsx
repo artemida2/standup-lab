@@ -141,7 +141,7 @@ export function SetBuilder() {
                 className={cx('shrink-0 rounded-[10px] px-3.5 py-2 text-left transition-colors cursor-pointer', active ? 'bg-ink text-white' : 'bg-white hover:bg-fill-2')}
               >
                 <div className="text-[14px] font-medium">{shown.title}</div>
-                <div className={cx('text-[12px]', active ? 'text-white/60' : 'text-muted')}>
+                <div className={cx('text-[13px]', active ? 'text-white/60' : 'text-muted')}>
                   {shown.duration} мин · {plural(shown.items.length, ['шутка', 'шутки', 'шуток'])}{!sets.some((x) => x.id === s.id) && ' · черновик'}
                 </div>
               </button>
@@ -154,7 +154,7 @@ export function SetBuilder() {
       <Section>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="tabular font-title text-[44px] font-bold leading-none" style={{ color: total ? timeTone : undefined }}>
+            <div className="tabular font-title text-[40px] font-bold leading-none" style={{ color: total ? timeTone : undefined }}>
               {fmtClock(total)}
             </div>
             <div className="mt-1.5 text-[15px] text-muted">из {draft.duration}:00 · {timeNote}</div>
