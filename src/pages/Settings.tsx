@@ -7,8 +7,8 @@ import type { AISettings } from '../types'
 import { Button, Field, PageTitle, Section, Segmented, Sheet, cx, inputCls } from '../components/ui'
 
 const PRESETS: { id: string; name: string; baseUrl: string; model: string; hint: string }[] = [
-  { id: 'openai', name: 'OpenAI', baseUrl: DEFAULT_AI.baseUrl, model: DEFAULT_AI.model, hint: 'Ключ начинается с sk-' },
-  { id: 'mws', name: 'MWS GPT', baseUrl: '', model: '', hint: 'OpenAI-совместимый API. Адрес и модель есть в документации MWS GPT.' },
+  { id: 'mws', name: 'Корпоративная', baseUrl: '', model: '', hint: 'MWS GPT или другая модель, разрешённая политикой ИБ. Работает внутри контура компании, данные не уходят наружу. Адрес и модель выдаёт команда платформы.' },
+  { id: 'openai', name: 'OpenAI', baseUrl: DEFAULT_AI.baseUrl, model: DEFAULT_AI.model, hint: 'Только для демо на вымышленных шутках. Ключ начинается с sk-, поставьте на него лимит расходов.' },
   { id: 'proxy', name: 'Свой сервер', baseUrl: '', model: DEFAULT_AI.model, hint: 'Прокси сам добавляет ключ, поле ключа можно оставить пустым.' },
 ]
 
@@ -18,7 +18,7 @@ export function SettingsPage() {
   const [show, setShow] = useState(false)
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [preset, setPreset] = useState('openai')
+  const [preset, setPreset] = useState(settings.baseUrl.includes('openai.com') ? 'openai' : 'mws')
   const [confirmReset, setConfirmReset] = useState(false)
 
   const dirty = JSON.stringify(s) !== JSON.stringify(settings)
@@ -131,6 +131,15 @@ export function SettingsPage() {
           </Button>
         )}
       </div>
+
+      <Section title="Что уходит в модель" flush>
+        <ul className="hairline text-[15px] leading-snug">
+          <li className="px-4 py-3">Только текст шутки или идеи, который вы отправили на разбор. Профиль, рейтинг и лента в модель не передаются.</li>
+          <li className="px-4 py-3">Почта, телефоны и ссылки вырезаются из текста до отправки.</li>
+          <li className="px-4 py-3">Не пишите в шутках настоящие имена коллег и детали внутренних проектов. Модель тоже просит заменять их на «коллега» и «проект».</li>
+          <li className="px-4 py-3">Ответ модели проверяется: если он сломан или не пришёл, вы увидите демо-ответ с пометкой.</li>
+        </ul>
+      </Section>
 
       <Section title="Данные" footer="Вернёт исходные шутки, идеи, выступление и ленту. Удобно перед показом жюри.">
         <Button variant="danger" className="-ml-3" onClick={() => setConfirmReset(true)}>

@@ -1,11 +1,13 @@
 // Единая точка входа ИИ. Каждая функция:
-//  1) в режиме «llm» идёт в OpenAI-совместимый API (OpenAI, MWS GPT, локальная модель);
+//  1) в режиме «llm» идёт в OpenAI-совместимый API (MWS GPT, OpenAI, свой прокси);
 //  2) при ошибке или в режиме «demo» отвечает демо-движком.
-// Ключ хранится только в localStorage браузера пользователя и никогда не попадает в репозиторий.
-// Для продакшена: заменить baseUrl на свой backend-прокси, который сам добавляет ключ.
-import type { AISettings, Audience, ComedySet, HallResult, HumorStyle, IdeaDraft, Joke, JokeAnalysis, SetAdvice, Topic } from '../types'
-import { AUDIENCES, STYLES, TOPICS } from '../config'
+// Защита от ошибок модели: ответ только JSON, каждое поле проверяется и при сбое
+// подменяется демо-значением, длина входа ограничена, личные данные вырезаются до отправки.
+// Ключ хранится только в localStorage браузера и никогда не попадает в репозиторий.
+// В рабочей версии адрес API указывает на свой сервер, который сам добавляет ключ.
+import type { AISettings, Audience, ComedySet, Completion, HallResult, HumorStyle, IdeaDraft, Joke, JokeAnalysis, SetAdvice, Topic } from '../types'
 import * as demo from './demo'
+import * as P from './prompts'
 import { stageSeconds, words } from './text'
 
 export interface AIResult<T> {
@@ -14,14 +16,14 @@ export interface AIResult<T> {
   error?: string
 }
 
-const EDITOR = `Ты — опытный стендап-редактор и автор, 15 лет пишешь для клубного стендапа в России.
-Правила:
-- Отвечай только на русском языке.
-- Давай конкретные, практичные советы, как на разборе после открытого микрофона.
-- Избегай банальностей и заезженных шуток.
-- Не переписывай материал без необходимости, сохраняй авторский голос и интонацию комика.
-- Используй профессиональные термины: сетап, панч, тег (добивка), коллбэк, LPM.
-- Ответ строго в формате JSON по указанной схеме, без пояснений вокруг.`
+// Вырезаем то, что похоже на персональные данные, до отправки во внешнюю модель
+export function redact(t: string) {
+  return t
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[почта]')
+    .replace(/(\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g, '[телефон]')
+    .replace(/https?:\/\/\S+/g, '[ссылка]')
+}
+const prep = (t: string, max = P.MAX_JOKE) => redact(t.slice(0, max))
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -41,7 +43,7 @@ async function chatJSON<T>(s: AISettings, user: string, temperature = 0.8): Prom
         temperature,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: EDITOR },
+          { role: 'system', content: P.SYSTEM },
           { role: 'user', content: user },
         ],
       }),
@@ -80,24 +82,7 @@ const arr = <T,>(v: unknown, fb: T[]): T[] => (Array.isArray(v) && v.length ? (v
 export async function analyzeJoke(s: AISettings, text: string, topic: Topic, style: HumorStyle) {
   const fb = () => demo.analyzeJoke(text, topic, style)
   return run<JokeAnalysis>(s, fb, async () => {
-    const r = await chatJSON<Partial<JokeAnalysis> & { scores?: Record<string, unknown> }>(
-      s,
-      `Разбери шутку. Тема: ${TOPICS[topic]}. Стиль: ${STYLES[style]}.
-Шутка: """${text}"""
-
-Верни JSON:
-{
- "structure": {"setup": "точная цитата сетапа", "development": "цитата развития или пустая строка", "punchline": "цитата панча"},
- "scores": {"potential": 1-10, "brevity": 1-10, "surprise": 1-10, "clarity": 1-10},
- "verdict": "одно-два предложения, честный вердикт редактора",
- "weaknesses": ["3-5 конкретных слабых мест"],
- "recommendations": ["3-5 конкретных правок, что именно поменять"],
- "punchlines": [{"text": "полная новая версия шутки с другим панчем", "why": "почему это сильнее"}, ... ровно 3],
- "tags": ["2 добивки после панча"],
- "bayan": {"score": 0-100 (насколько заезжено), "matches": ["заезженные темы/формулы"], "comment": "совет"},
- "improved": "минимально отредактированная версия шутки в авторском стиле"
-}`,
-    )
+    const r = await chatJSON<Partial<JokeAnalysis> & { scores?: Record<string, unknown> }>(s, P.analyzePrompt(prep(text), topic, style))
     const f = fb()
     return {
       structure: { ...f.structure, ...(r.structure ?? {}) },
@@ -124,14 +109,7 @@ export async function analyzeJoke(s: AISettings, text: string, topic: Topic, sty
 export async function generateIdeas(s: AISettings, topic: Topic, count: number, style: HumorStyle, absurdity: number) {
   const fb = () => demo.generateIdeas(topic, count, style, absurdity)
   return run<IdeaDraft[]>(s, fb, async () => {
-    const r = await chatJSON<{ ideas: IdeaDraft[] }>(
-      s,
-      `Придумай ${count} необычных комедийных наблюдений или заходов для стендапа.
-Тема: ${TOPICS[topic]}. Стиль: ${STYLES[style]}. Уровень абсурда: ${absurdity} из 5.
-Без банальностей (тёща, «мужчины vs женщины», понедельники). Каждое — одно-два предложения, из которых можно вырастить шутку.
-JSON: {"ideas": [{"text": "наблюдение", "angle": "комедийный заход в 3-6 словах"}]}`,
-      1,
-    )
+    const r = await chatJSON<{ ideas: IdeaDraft[] }>(s, P.ideasPrompt(topic, count, style, absurdity), 1)
     return arr(r.ideas, fb()).slice(0, count)
   }, 1200)
 }
@@ -139,26 +117,19 @@ JSON: {"ideas": [{"text": "наблюдение", "angle": "комедийный
 export async function ideaToJoke(s: AISettings, idea: string, topic: Topic) {
   const fb = () => demo.ideaToJoke(idea, topic)
   return run(s, fb, async () => {
-    const r = await chatJSON<{ title: string; text: string }>(
-      s,
-      `Преврати наблюдение в готовую стендап-шутку (сетап + панч + можно одну добивку), 25–50 слов. Тема: ${TOPICS[topic]}.
-Наблюдение: """${idea}"""
-JSON: {"title": "короткое название 2-4 слова", "text": "текст шутки"}`,
-    )
+    const r = await chatJSON<{ title: string; text: string }>(s, P.ideaToJokePrompt(prep(idea), topic))
     return { title: r.title || fb().title, text: r.text || fb().text }
   }, 900)
 }
 
-export async function developIdea(s: AISettings, idea: string) {
-  const fb = () => demo.developIdea(idea)
-  return run(s, fb, async () => {
-    const r = await chatJSON<{ steps: string[] }>(
-      s,
-      `Предложи 4 конкретных направления, как развить это наблюдение в стендап-материал: """${idea}"""
-JSON: {"steps": ["..."]}`,
-    )
-    return arr(r.steps, fb())
-  }, 800)
+// Соавтор: дописать панч к сетапу или сетап к панчу
+export async function completeJoke(s: AISettings, mode: 'punch' | 'setup', input: string, topic: Topic, style: HumorStyle) {
+  const fb = () => demo.completeJoke(mode, input, topic)
+  return run<Completion[]>(s, fb, async () => {
+    const r = await chatJSON<{ variants: Completion[] }>(s, P.completePrompt(mode, prep(input), topic, style), 0.95)
+    const ok = arr<Completion>(r.variants, []).filter((v) => v && typeof v.text === 'string' && v.text.length > 5)
+    return ok.length ? ok.slice(0, 3).map((v) => ({ text: v.text, part: v.part || '', why: v.why || '' })) : fb()
+  }, 1000)
 }
 
 // ---------- Симулятор зала ----------
@@ -166,21 +137,7 @@ export async function simulateHall(s: AISettings, text: string, audience: Audien
   const base = demo.analyzeJoke(text, 'free', 'observe')
   const fb = () => demo.simulateHall(text, audience, base)
   return run<HallResult>(s, fb, async () => {
-    const r = await chatJSON<Partial<HallResult>>(
-      s,
-      `Смоделируй реакцию аудитории «${AUDIENCES[audience]}» на шутку. Это симуляция, будь реалистичен и честен.
-Шутка: """${text}"""
-JSON: {
- "clarity": 1-10,
- "reactions": {"strong": %, "smile": %, "neutral": %, "miss": %} (сумма 100),
- "problems": ["проблемные места"],
- "attentionRisk": "низкий" | "средний" | "высокий",
- "format": "какой формат выступления подходит",
- "verdict": "вывод в 1-2 предложениях",
- "timeline": [{"phrase": "фраза из шутки по порядку", "reaction": "strong|smile|neutral|miss"}],
- "quotes": ["2 короткие сценки из зала"]
-}`,
-    )
+    const r = await chatJSON<Partial<HallResult>>(s, P.hallPrompt(prep(text), audience))
     const f = fb()
     return {
       clarity: num(r.clarity, f.clarity),
@@ -190,7 +147,7 @@ JSON: {
       format: r.format || f.format,
       verdict: r.verdict || f.verdict,
       timeline: arr(r.timeline, f.timeline),
-      quotes: arr(r.quotes, f.quotes),
+      panel: arr<HallResult['panel'][number]>(r.panel, f.panel).filter((x) => x && x.text).slice(0, 3),
     }
   }, 1600)
 }
@@ -200,13 +157,7 @@ export async function adviseSet(s: AISettings, set: ComedySet, jokes: Joke[]) {
   const fb = () => demo.adviseSet(set, jokes)
   return run<SetAdvice>(s, fb, async () => {
     const list = set.items.map((i) => jokes.find((j) => j.id === i.jokeId)).filter(Boolean) as Joke[]
-    const r = await chatJSON<Partial<SetAdvice>>(
-      s,
-      `Помоги выстроить стендап-сет «${set.title}» на ${set.duration} мин для аудитории «${AUDIENCES[set.audience]}».
-Шутки (id: текст):
-${list.map((j) => `${j.id}: ${j.text}`).join('\n')}
-Верни JSON: {"order": ["id в рекомендуемом порядке"], "comments": ["3-4 совета по последовательности"], "callbacks": ["идеи коллбэков между шутками"], "lpm": примерное число смехов в минуту}`,
-    )
+    const r = await chatJSON<Partial<SetAdvice>>(s, P.setPrompt(set, list.map((j) => ({ ...j, text: prep(j.text) }))))
     const f = fb()
     const order = arr<string>(r.order, f.order).filter((id) => list.some((j) => j.id === id))
     const sections: SetAdvice['sections'] = {}
@@ -225,7 +176,7 @@ ${list.map((j) => `${j.id}: ${j.text}`).join('\n')}
 export async function ping(s: AISettings) {
   const r = await chatJSON<{ ok: boolean; joke?: string }>(
     { ...s, mode: 'llm' },
-    'Проверка связи. Верни JSON {"ok": true, "joke": "очень короткая шутка про проверку связи"}',
+    P.pingPrompt,
   )
   return r
 }

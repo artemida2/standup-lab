@@ -97,6 +97,25 @@ input {
   transform-origin: left;
   animation: grow 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
+@keyframes grow-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+.grow-y {
+  transform-origin: bottom;
+  animation: grow-up 0.6s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+/* Зрители «включаются» рядами от сцены */
+@keyframes seat {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.seat {
+  animation: seat 0.35s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
 @keyframes dot {
   0%,
   100% {

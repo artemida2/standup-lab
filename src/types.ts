@@ -79,7 +79,6 @@ export interface Post {
   liked: boolean
   comments: Comment[]
   createdAt: string
-  challengeId?: string
   ask: string // какой фидбек нужен
 }
 
@@ -97,24 +96,32 @@ export interface Notification {
   read: boolean
 }
 
-export interface OpenMic {
+export type EventKind = 'class' | 'openmic' | 'concert'
+
+export interface GuildEvent {
   id: string
   title: string
+  kind: EventKind
   date: string
   place: string
-  slots: number
+  slots: number // мест для выступления, 0 = только слушать
   taken: number
   joined: boolean
+  attendees: string[] // id участников, отмеченных админом
 }
 
-export interface Challenge {
+export interface Member {
   id: string
-  title: string
-  description: string
-  deadline: string
-  participants: number
-  prize: string
+  name: string
+  job: string
+  level: string
+  likes: number // за месяц, до лайков в ленте
+  comments: number // разборы чужих шуток за месяц
+  performances: number // выступления за месяц
+  admin?: boolean
 }
+
+export type Role = 'member' | 'admin'
 
 // ===== ИИ =====
 
@@ -137,6 +144,12 @@ export interface IdeaDraft {
   angle: string
 }
 
+export interface Completion {
+  text: string // готовая шутка целиком
+  part: string // что дописала модель: сетап или панч
+  why: string
+}
+
 export interface HallResult {
   clarity: number
   reactions: { strong: number; smile: number; neutral: number; miss: number }
@@ -145,7 +158,7 @@ export interface HallResult {
   format: string
   verdict: string
   timeline: { phrase: string; reaction: 'strong' | 'smile' | 'neutral' | 'miss' }[]
-  quotes: string[]
+  panel: { name: string; role: string; text: string }[] // разбор как на занятии: опытные комики
 }
 
 export interface SetAdvice {

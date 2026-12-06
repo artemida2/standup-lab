@@ -3,29 +3,31 @@ import type { ReactNode } from 'react'
 import type {
   Activity,
   AISettings,
-  Challenge,
   ComedySet,
   Comment,
+  GuildEvent,
   Idea,
   Joke,
   JokeStatus,
+  Member,
   Notification,
-  OpenMic,
   Post,
+  Role,
 } from '../types'
 import {
   seedActivities,
-  seedChallenges,
+  seedEvents,
   seedIdeas,
   seedJokes,
+  seedMembers,
   seedNotifications,
-  seedOpenMics,
   seedPosts,
   seedSets,
 } from '../data/seed'
 import { DEFAULT_AI, PROFILE } from '../config'
 
-const DATA_KEY = 'standup-lab:data:v1'
+const DATA_KEY = 'standup-lab:data:v2'
+const ROLE_KEY = 'standup-lab:role:v1'
 const SETTINGS_KEY = 'standup-lab:ai:v1'
 
 interface Data {
@@ -35,8 +37,8 @@ interface Data {
   posts: Post[]
   activities: Activity[]
   notifications: Notification[]
-  openMics: OpenMic[]
-  challenges: Challenge[]
+  events: GuildEvent[]
+  members: Member[]
 }
 
 const seed = (): Data => ({
@@ -46,8 +48,8 @@ const seed = (): Data => ({
   posts: seedPosts,
   activities: seedActivities,
   notifications: seedNotifications,
-  openMics: seedOpenMics,
-  challenges: seedChallenges,
+  events: seedEvents,
+  members: seedMembers,
 })
 
 const load = <T,>(key: string, fallback: () => T): T => {
@@ -82,15 +84,23 @@ interface Toast {
   action?: ToastAction
 }
 
+export type CommunityTab = 'feed' | 'events' | 'rating' | 'learn' | 'members'
+
 interface Store extends Data {
   route: Route
   go: (r: Route) => void
+  // роль в демо: участник или админ гильдии (в рабочей версии приходит из SSO-группы)
+  role: Role
+  setRole: (r: Role) => void
+  communityTab: CommunityTab
+  openCommunity: (t: CommunityTab) => void
   settings: AISettings
   setSettings: (s: AISettings) => void
   // перенос материала между модулями
-  handoff: { doctor?: string; hall?: string }
+  handoff: { doctor?: string; hall?: string; hallSet?: string }
   sendTo: (target: 'doctor' | 'hall', text: string) => void
-  takeHandoff: (target: 'doctor' | 'hall') => string | undefined
+  takeHandoff: (target: 'doctor' | 'hall' | 'hallSet') => string | undefined
+  runSetInHall: (setId: string) => void
   // шутки
   addJoke: (j: Partial<Joke> & { text: string }) => Joke
   updateJoke: (id: string, patch: Partial<Joke>, versionNote?: string) => void
@@ -104,11 +114,11 @@ interface Store extends Data {
   saveSet: (s: ComedySet) => void
   deleteSet: (id: string) => void
   // комьюнити
-  addPost: (p: Pick<Post, 'title' | 'text' | 'topic' | 'ask'> & { challengeId?: string }) => void
+  addPost: (p: Pick<Post, 'title' | 'text' | 'topic' | 'ask'>) => void
   toggleLike: (id: string) => void
   addComment: (postId: string, text: string, author?: string) => void
-  toggleMic: (id: string) => void
-  joinChallenge: (id: string) => void
+  toggleEvent: (id: string) => void
+  toggleAttendance: (eventId: string, memberId: string) => void
   // прочее
   log: (kind: Activity['kind'], text: string) => void
   readNotifications: () => void
@@ -127,7 +137,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     load<AISettings>(SETTINGS_KEY, () => ({ mode: 'demo', apiKey: '', ...DEFAULT_AI })),
   )
   const [route, setRoute] = useState<Route>(readHash)
-  const [handoff, setHandoff] = useState<{ doctor?: string; hall?: string }>({})
+  const [handoff, setHandoff] = useState<{ doctor?: string; hall?: string; hallSet?: string }>({})
+  const [role, setRoleState] = useState<Role>(() => (localStorage.getItem(ROLE_KEY) === 'admin' ? 'admin' : 'member'))
+  const [communityTab, setCommunityTab] = useState<CommunityTab>('feed')
   const [toasts, setToasts] = useState<Toast[]>([])
 
   useEffect(() => {
@@ -163,6 +175,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...data,
       route,
       go,
+      role,
+      setRole: (r) => {
+        setRoleState(r)
+        localStorage.setItem(ROLE_KEY, r)
+        if (r === 'member') setCommunityTab((t) => (t === 'members' ? 'feed' : t))
+      },
+      communityTab,
+      openCommunity: (t) => {
+        setCommunityTab(t)
+        go('community')
+      },
       settings,
       setSettings: (s) => {
         setSettingsState(s)
@@ -177,6 +200,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const v = handoff[target]
         if (v !== undefined) setHandoff((h) => ({ ...h, [target]: undefined }))
         return v
+      },
+      runSetInHall: (setId) => {
+        setHandoff((h) => ({ ...h, hallSet: setId }))
+        go('hall')
       },
       addJoke: (j) => {
         const created: Joke = {
@@ -273,15 +300,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : p,
           ),
         })),
-      toggleMic: (id) =>
+      toggleEvent: (id) =>
         patch((d) => ({
-          openMics: d.openMics.map((m) =>
-            m.id === id ? { ...m, joined: !m.joined, taken: m.taken + (m.joined ? -1 : 1) } : m,
-          ),
+          events: d.events.map((m) => (m.id === id ? { ...m, joined: !m.joined, taken: m.taken + (m.joined ? -1 : 1) } : m)),
         })),
-      joinChallenge: (id) =>
+      toggleAttendance: (eventId, memberId) =>
         patch((d) => ({
-          challenges: d.challenges.map((c) => (c.id === id ? { ...c, participants: c.participants + 1 } : c)),
+          events: d.events.map((e) =>
+            e.id !== eventId
+              ? e
+              : { ...e, attendees: e.attendees.includes(memberId) ? e.attendees.filter((x) => x !== memberId) : [...e.attendees, memberId] },
+          ),
         })),
       log,
       readNotifications: () =>
@@ -295,7 +324,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dismissToast: (id) => setToasts((t) => t.filter((x) => x.id !== id)),
       restoreJoke: (j) => patch((d) => (d.jokes.some((x) => x.id === j.id) ? {} : { jokes: [j, ...d.jokes] })),
     }),
-    [data, route, go, settings, handoff, toasts, toast, log],
+    [data, route, go, role, communityTab, settings, handoff, toasts, toast, log],
   )
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>

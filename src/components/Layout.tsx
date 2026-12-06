@@ -12,24 +12,32 @@ import {
   Play,
   SlidersHorizontal,
   Stethoscope,
+  UserRound,
 } from 'lucide-react'
 import { useStore } from '../store/store'
 import type { Route } from '../store/store'
 import { COMMUNITY, PROFILE } from '../config'
-import { Sheet, ago, cx } from './ui'
+import { Segmented, Sheet, ago, cx } from './ui'
+import type { Role } from '../types'
 import { DemoTour } from './DemoTour'
 
 const I = 'size-[19px]'
-export const NAV: { id: Route; label: string; short: string; icon: ReactNode }[] = [
-  { id: 'home', label: 'Главная', short: 'Главная', icon: <House className={I} /> },
-  { id: 'doctor', label: 'Доктор шуток', short: 'Доктор', icon: <Stethoscope className={I} /> },
-  { id: 'ideas', label: 'Генератор идей', short: 'Идеи', icon: <Lightbulb className={I} /> },
-  { id: 'hall', label: 'Симулятор зала', short: 'Зал', icon: <Armchair className={I} /> },
-  { id: 'sets', label: 'Выступления', short: 'Выступления', icon: <ListOrdered className={I} /> },
-  { id: 'library', label: 'Библиотека шуток', short: 'Библиотека', icon: <BookOpen className={I} /> },
-  { id: 'community', label: 'Комьюнити', short: 'Гильдия', icon: <MessagesSquare className={I} /> },
+// Порядок разделов повторяет путь шутки: написать, разобрать, проверить, выступить
+export const NAV: { id: Route; label: string; short: string; icon: ReactNode; group: 'top' | 'work' | 'guild' }[] = [
+  { id: 'home', label: 'Главная', short: 'Главная', icon: <House className={I} />, group: 'top' },
+  { id: 'ideas', label: 'Генератор идей', short: 'Идеи', icon: <Lightbulb className={I} />, group: 'work' },
+  { id: 'doctor', label: 'Доктор шуток', short: 'Доктор', icon: <Stethoscope className={I} />, group: 'work' },
+  { id: 'hall', label: 'Симулятор зала', short: 'Зал', icon: <Armchair className={I} />, group: 'work' },
+  { id: 'sets', label: 'Выступления', short: 'Сеты', icon: <ListOrdered className={I} />, group: 'work' },
+  { id: 'library', label: 'Библиотека шуток', short: 'Библиотека', icon: <BookOpen className={I} />, group: 'work' },
+  { id: 'community', label: 'Комьюнити', short: 'Гильдия', icon: <MessagesSquare className={I} />, group: 'guild' },
 ]
-const TABBAR: Route[] = ['home', 'doctor', 'library', 'sets']
+const GROUPS = [
+  ['top', ''],
+  ['work', 'Работа над материалом'],
+  ['guild', 'Гильдия'],
+] as const
+const TABBAR: Route[] = ['home', 'doctor', 'library', 'community']
 
 export function Wordmark() {
   return (
@@ -64,6 +72,39 @@ function NavItem({ id, label, icon, onClick }: { id: Route; label: string; icon:
       <span className={active ? 'text-brand' : 'text-muted'}>{icon}</span>
       {label}
     </button>
+  )
+}
+
+function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { role, setRole, toast } = useStore()
+  return (
+    <Sheet open={open} onClose={onClose} title="Профиль">
+      <div className="group-box flex items-center gap-3 p-4">
+        <span className="grid size-12 place-items-center rounded-full bg-fill-2 text-[15px] font-semibold">{initials(PROFILE.name)}</span>
+        <span className="leading-tight">
+          <span className="block text-[17px] font-semibold">{PROFILE.name}</span>
+          <span className="block text-[13px] text-muted">{PROFILE.level}</span>
+        </span>
+      </div>
+      <div className="mt-5">
+        <span className="mb-1.5 block px-1 text-[13px] text-muted">Роль в демо</span>
+        <Segmented<Role>
+          options={[
+            ['member', 'Участник'],
+            ['admin', 'Админ гильдии'],
+          ]}
+          value={role}
+          onChange={(r) => {
+            setRole(r)
+            toast(r === 'admin' ? 'Включена роль админа: в Комьюнити появилась вкладка «Участники»' : 'Включена роль участника', 'info')
+          }}
+          className="flex w-full"
+        />
+        <p className="mt-2 px-1 text-[13px] leading-snug text-muted">
+          В рабочей версии роль не переключается вручную: она приходит из группы в корпоративном SSO. Админ видит участников, отмечает посещения и подводит итоги месяца.
+        </p>
+      </div>
+    </Sheet>
   )
 }
 
@@ -144,8 +185,9 @@ function Toasts() {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { route, go } = useStore()
+  const { route, go, role } = useStore()
   const [more, setMore] = useState(false)
+  const [profile, setProfile] = useState(false)
   const [tour, setTour] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => mainRef.current?.focus({ preventScroll: true }), [route])
@@ -159,9 +201,14 @@ export function Layout({ children }: { children: ReactNode }) {
             <Wordmark />
           </button>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-auto px-3" aria-label="Разделы">
-          {NAV.map((n) => (
-            <NavItem key={n.id} {...n} />
+        <nav className="flex-1 overflow-auto px-3" aria-label="Разделы">
+          {GROUPS.map(([g, label]) => (
+            <div key={g} className="mb-4 space-y-0.5">
+              {label && <div className="px-3 pb-1 text-[13px] text-faint">{label}</div>}
+              {NAV.filter((n) => n.group === g).map((n) => (
+                <NavItem key={n.id} {...n} />
+              ))}
+            </div>
           ))}
         </nav>
         <div className="space-y-0.5 border-t border-line px-3 py-3">
@@ -171,12 +218,14 @@ export function Layout({ children }: { children: ReactNode }) {
             Демо-тур
           </button>
         </div>
-        <div className="flex items-center gap-3 border-t border-line px-5 py-4">
-          <span className="grid size-9 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold">{initials(PROFILE.name)}</span>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[15px] font-medium">{PROFILE.name}</span>
-            <span className="block truncate text-[13px] text-muted">{COMMUNITY.name}</span>
-          </span>
+        <div className="flex items-center gap-1 border-t border-line px-3 py-3">
+          <button onClick={() => setProfile(true)} className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2 py-1.5 text-left hover:bg-fill cursor-pointer">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold">{initials(PROFILE.name)}</span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[15px] font-medium">{PROFILE.name}</span>
+              <span className="block truncate text-[13px] text-muted">{role === 'admin' ? 'Админ гильдии' : COMMUNITY.name}</span>
+            </span>
+          </button>
           <Notifications />
         </div>
       </aside>
@@ -233,8 +282,21 @@ export function Layout({ children }: { children: ReactNode }) {
             <NavItem key={n.id} {...n} onClick={() => setMore(false)} />
           ))}
           <AiStatus onClick={() => setMore(false)} />
+          <button
+            onClick={() => {
+              setMore(false)
+              setProfile(true)
+            }}
+            className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[15px] text-ink-2 hover:bg-fill cursor-pointer"
+          >
+            <UserRound className={cx(I, 'text-muted')} />
+            <span className="flex-1">Профиль и роль</span>
+            <span className="text-[13px] text-muted">{role === 'admin' ? 'Админ' : 'Участник'}</span>
+          </button>
         </div>
       </Sheet>
+
+      <ProfileSheet open={profile} onClose={() => setProfile(false)} />
 
       {tour && <DemoTour onClose={() => setTour(false)} />}
       <Toasts />

@@ -20,7 +20,7 @@ const RANK = ['tested', 'ready', 'draft', 'idea']
 const blank = (): ComedySet => ({ id: uid(), title: 'Новое выступление', duration: 5, topic: '', audience: 'openmic', items: [], createdAt: new Date().toISOString() })
 
 export function SetBuilder() {
-  const { sets, jokes, saveSet, deleteSet, settings, toast, log } = useStore()
+  const { sets, jokes, saveSet, deleteSet, settings, toast, log, runSetInHall } = useStore()
   const [draft, setDraft] = useState<ComedySet>(() => sets[0] ?? blank())
   const [q, setQ] = useState('')
   const [drag, setDrag] = useState<number | null>(null)
@@ -251,6 +251,16 @@ export function SetBuilder() {
         {dirty ? <Button onClick={save}>Сохранить</Button> : <span className="self-center px-2 text-[13px] text-muted">Сохранено</span>}
         <Button variant="tinted" onClick={ask} disabled={!items.length || loading}>
           Подсказать порядок
+        </Button>
+        <Button
+          variant="tinted"
+          disabled={!items.length}
+          onClick={() => {
+            if (dirty) saveSet(draft)
+            runSetInHall(draft.id)
+          }}
+        >
+          Прогнать в зале
         </Button>
         <Button variant="tinted" onClick={() => setListOpen(true)} disabled={!items.length}>
           Сет-лист

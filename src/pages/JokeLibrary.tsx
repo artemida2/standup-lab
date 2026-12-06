@@ -110,23 +110,25 @@ export function JokeLibrary() {
                 </div>
                 <div className="min-h-20 space-y-1.5">
                   {col.map((j) => (
-                    <button
+                    <div
                       key={j.id}
                       draggable
                       onDragStart={() => setDragId(j.id)}
                       onDragEnd={() => setDragId(null)}
-                      onClick={() => setEdit(j)}
-                      className={cx('block w-full cursor-pointer rounded-[10px] bg-white p-3 text-left transition-shadow hover:shadow-[0_1px_4px_rgba(29,32,35,.1)]', dragId === j.id && 'opacity-40')}
+                      className={cx('group rounded-[10px] bg-white transition-shadow hover:shadow-[0_1px_4px_rgba(29,32,35,.1)]', dragId === j.id && 'opacity-40')}
                     >
-                      <div className="text-[15px] font-medium leading-snug">{j.title}</div>
-                      <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{j.text}</p>
-                      <div className="mt-2.5 flex items-center justify-between text-[13px] text-faint">
-                        <Rating value={j.rating} />
-                        <span>
-                          {j.stageRuns ? `${j.stageRuns} на сцене · ` : ''}в. {j.version}
-                        </span>
-                      </div>
-                    </button>
+                      <button onClick={() => setEdit(j)} className="block w-full cursor-pointer p-3 pb-2 text-left">
+                        <div className="text-[15px] font-medium leading-snug">{j.title}</div>
+                        <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{j.text}</p>
+                        <div className="mt-2.5 flex items-center justify-between text-[13px] text-faint">
+                          <Rating value={j.rating} />
+                          <span>
+                            {j.stageRuns ? `${j.stageRuns} на сцене · ` : ''}в. {j.version}
+                          </span>
+                        </div>
+                      </button>
+                      <CardActions text={j.text} />
+                    </div>
                   ))}
                   {col.length === 0 && <div className="grid h-20 place-items-center text-[13px] text-faint">Перетащите сюда</div>}
                 </div>
@@ -141,7 +143,8 @@ export function JokeLibrary() {
       ) : (
         <div className="group-box hairline">
           {filtered.map((j) => (
-            <button key={j.id} onClick={() => setEdit(j)} className="block w-full px-4 py-3 text-left transition-colors hover:bg-fill/60 cursor-pointer first:rounded-t-[14px] last:rounded-b-[14px]">
+            <div key={j.id} className="first:rounded-t-[14px] last:rounded-b-[14px] hover:bg-fill/40">
+            <button onClick={() => setEdit(j)} className="block w-full px-4 pb-1 pt-3 text-left cursor-pointer">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate text-[15px] font-medium">{j.title}</span>
                 <Rating value={j.rating} />
@@ -154,6 +157,10 @@ export function JokeLibrary() {
                 <span>· {ago(j.updatedAt)}</span>
               </div>
             </button>
+            <div className="px-1 pb-1.5">
+              <CardActions text={j.text} />
+            </div>
+            </div>
           ))}
         </div>
       )}
@@ -278,6 +285,20 @@ export function JokeEditor({ joke, onClose }: { joke: Joke | null; onClose: () =
         </div>
       </div>
     </Sheet>
+  )
+}
+
+function CardActions({ text }: { text: string }) {
+  const { sendTo } = useStore()
+  return (
+    <div className="flex gap-1 px-1.5 pb-1.5">
+      <button onClick={() => sendTo('doctor', text)} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-brand hover:bg-brand-tint cursor-pointer">
+        Разобрать
+      </button>
+      <button onClick={() => sendTo('hall', text)} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-brand hover:bg-brand-tint cursor-pointer">
+        В зал
+      </button>
+    </div>
   )
 }
 

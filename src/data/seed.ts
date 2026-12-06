@@ -1,13 +1,4 @@
-import type {
-  Activity,
-  Challenge,
-  ComedySet,
-  Idea,
-  Joke,
-  Notification,
-  OpenMic,
-  Post,
-} from '../types'
+import type { Activity, ComedySet, GuildEvent, Idea, Joke, Member, Notification, Post } from '../types'
 
 const d = (daysAgo: number, h = 12) => {
   const t = new Date()
@@ -201,7 +192,6 @@ export const seedPosts: Post[] = [
     likes: 51,
     liked: true,
     createdAt: d(1, 18),
-    challengeId: 'ch1',
     ask: 'Работает ли сравнение? Есть сильнее?',
     comments: [
       { id: 'c3', author: 'Дима Ларин', text: '«Объясняясь» — отличное последнее слово. Я бы сократил «технически возможно» до «можно».', createdAt: d(1, 19) },
@@ -220,7 +210,7 @@ export const seedPosts: Post[] = [
     createdAt: d(2, 14),
     ask: 'Чувствую, что панча нет. Помогите найти.',
     comments: [
-      { id: 'c4', author: 'ИИ-редактор STANDUP LAB', text: 'Сейчас шутка заканчивается констатацией. Попробуйте поворот: «...а когда я предложил отписаться, она сказала: „А вдруг там серия другая“».', createdAt: d(2, 15) },
+      { id: 'c4', author: 'Редактор STANDUP LAB', text: 'Сейчас шутка заканчивается констатацией. Попробуйте поворот: «...а когда я предложил отписаться, она сказала: „А вдруг там серия другая“».', createdAt: d(2, 15) },
       { id: 'c5', author: 'Аня Ветрова', text: 'Я бы слушала это пять минут, тема живая!', createdAt: d(2, 16) },
     ],
   },
@@ -242,16 +232,28 @@ export const seedPosts: Post[] = [
   },
 ]
 
-export const seedOpenMics: OpenMic[] = [
-  { id: 'm1', title: 'Открытый микрофон гильдии', date: future(5), place: 'Офис MWS, переговорная «Большой зал»', slots: 12, taken: 9, joined: false },
-  { id: 'm2', title: 'Новогодний стендап-корпоратив', date: future(16, 18), place: 'Атриум, 2 этаж', slots: 8, taken: 8, joined: false },
-  { id: 'm3', title: 'Разгоны: читаем новый материал', date: future(9, 13), place: 'Онлайн, обеденный перерыв', slots: 15, taken: 4, joined: true },
+// Мероприятия гильдии: занятия курса раз в неделю, открытые микрофоны, итоговые концерты
+export const seedEvents: GuildEvent[] = [
+  { id: 'e1', title: 'Занятие курса: паузы и подача', kind: 'class', date: future(2, 19), place: 'Офис MWS, переговорная «Большой зал»', slots: 0, taken: 14, joined: true, attendees: [] },
+  { id: 'e2', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(5), place: 'Офис MWS, лаунж 3 этажа', slots: 12, taken: 9, joined: false, attendees: [] },
+  { id: 'e3', title: 'Разгоны: читаем новый материал', kind: 'class', date: future(9, 13), place: 'Онлайн, обеденный перерыв', slots: 15, taken: 4, joined: false, attendees: [] },
+  { id: 'e4', title: 'Итоговый концерт второго сезона', kind: 'concert', date: future(16, 18), place: 'Атриум, 2 этаж', slots: 10, taken: 8, joined: false, attendees: [] },
+  { id: 'e0', title: 'Занятие курса: структура шутки', kind: 'class', date: future(-5, 19), place: 'Офис MWS, переговорная «Большой зал»', slots: 0, taken: 16, joined: true, attendees: ['me', 'u1', 'u2', 'u3', 'u5', 'u6', 'u8'] },
+  { id: 'e-1', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(-12), place: 'Офис MWS, лаунж 3 этажа', slots: 12, taken: 12, joined: true, attendees: ['me', 'u1', 'u2', 'u4', 'u5', 'u7'] },
 ]
 
-export const seedChallenges: Challenge[] = [
-  { id: 'ch1', title: 'Шутка про деплой', description: 'Одна шутка про релизы, деплой или прод. До 40 слов.', deadline: future(3), participants: 23, prize: 'Слот хедлайнера на открытом микрофоне' },
-  { id: 'ch2', title: 'Одна строка — один панч', description: 'Шутка в одно предложение. Никаких сетапов на абзац.', deadline: future(10), participants: 14, prize: 'Разбор от резидента клуба' },
-  { id: 'ch3', title: 'Шутка, которую не напишет ИИ', description: 'Личная история, которую невозможно сгенерировать.', deadline: future(17), participants: 9, prize: 'Мерч гильдии' },
+// Участники гильдии (вымышленные). Очки месяца: лайк = 1, разбор чужой шутки = 2, выступление = 5
+export const ME = 'me'
+export const seedMembers: Member[] = [
+  { id: 'me', name: 'Дима Ларин', job: 'Менеджер проектов', level: 'Второй сезон курса', likes: 38, comments: 9, performances: 2 },
+  { id: 'u1', name: 'Аня Ветрова', job: 'Аналитик', level: 'Второй сезон курса', likes: 52, comments: 11, performances: 2 },
+  { id: 'u2', name: 'Миша Котов', job: 'DevOps-инженер', level: 'Ведущий открытых микрофонов', likes: 44, comments: 23, performances: 3, admin: true },
+  { id: 'u3', name: 'Лена Шумская', job: 'Продакт-менеджер', level: 'Первый сезон курса', likes: 21, comments: 6, performances: 1 },
+  { id: 'u4', name: 'Олег Рябов', job: 'Тимлид', level: 'Выпускник курса', likes: 39, comments: 17, performances: 3 },
+  { id: 'u5', name: 'Катя Орлова', job: 'HR-партнёр', level: 'Первый сезон курса', likes: 18, comments: 14, performances: 1 },
+  { id: 'u6', name: 'Паша Гусев', job: 'Разработчик', level: 'Первый сезон курса', likes: 12, comments: 3, performances: 0 },
+  { id: 'u7', name: 'Тимур Алиев', job: 'Архитектор решений', level: 'Выпускник курса', likes: 27, comments: 5, performances: 2 },
+  { id: 'u8', name: 'Вера Ким', job: 'Дизайнер', level: 'Первый сезон курса', likes: 9, comments: 8, performances: 0 },
 ]
 
 export const tips = [
@@ -267,12 +269,12 @@ export const seedActivities: Activity[] = [
   { id: 'a2', kind: 'set', text: 'Собрали сет «Офисный сет на новогодний корпоратив»', at: d(1, 17) },
   { id: 'a3', kind: 'library', text: 'Шутка «Мама и видеосвязь» → статус «Проверена на сцене»', at: d(2, 21) },
   { id: 'a4', kind: 'idea', text: 'Сгенерировали 5 идей на тему «IT»', at: d(3, 15) },
-  { id: 'a5', kind: 'community', text: 'Оставили отзыв на шутку Миши Котова', at: d(4, 19) },
+  { id: 'a5', kind: 'community', text: 'Разобрали шутку Миши Котова', at: d(4, 19) },
 ]
 
 export const seedNotifications: Notification[] = [
   { id: 'n1', text: 'Миша Котов ответил на ваш комментарий', at: d(0, 12), read: false },
-  { id: 'n2', text: 'До конца челленджа «Шутка про деплой» 3 дня', at: d(0, 9), read: false },
+  { id: 'n2', text: 'Послезавтра занятие курса: паузы и подача', at: d(0, 9), read: false },
   { id: 'n3', text: 'Открыта запись на открытый микрофон гильдии', at: d(1, 10), read: true },
 ]
 

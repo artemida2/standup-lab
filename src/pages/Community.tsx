@@ -1,19 +1,19 @@
 import { useState } from 'react'
-import { Heart, MessageCircle } from 'lucide-react'
+import { Check, Download, Heart, MessageCircle } from 'lucide-react'
 import { useStore } from '../store/store'
+import type { CommunityTab } from '../store/store'
+import { POINTS, POINTS_RULE, PRIZE, useRating } from '../store/rating'
 import { analyzeJoke } from '../ai/engine'
 import { COMMUNITY, PROFILE, TOPICS } from '../config'
-import { tips } from '../data/seed'
-import type { Post, Topic } from '../types'
-import { Button, Field, PageTitle, Section, Segmented, Select, Sheet, ago, cx, fmtDate, fmtTime, inputCls } from '../components/ui'
+import { ME, tips } from '../data/seed'
+import type { EventKind, Post, Topic } from '../types'
+import { Button, Field, PageTitle, Section, Segmented, Select, Sheet, ago, cx, fmtDate, fmtTime, inputCls, plural } from '../components/ui'
 
-type Tab = 'feed' | 'mics' | 'challenges' | 'learn'
-const TABS: [Tab, string][] = [
-  ['feed', 'Лента'],
-  ['mics', 'Микрофоны'],
-  ['challenges', 'Челленджи'],
-  ['learn', 'Новичкам'],
-]
+export const EVENT_KIND: Record<EventKind, string> = {
+  class: 'Занятие курса',
+  openmic: 'Открытый микрофон',
+  concert: 'Концерт',
+}
 
 const GLOSSARY = [
   ['Сетап', 'Подводка, которая создаёт у зала ожидание.'],
@@ -24,61 +24,93 @@ const GLOSSARY = [
   ['Бит', 'Короткая пауза перед панчем, чтобы зал успел догнать.'],
 ]
 
+const START = [
+  ['Напишите идею', 'Генератор идей даст заходы по теме или допишет панч к вашему сетапу.', 'ideas'],
+  ['Разберите шутку', 'Доктор шуток покажет структуру и где проседает панч.', 'doctor'],
+  ['Проверьте на зале', 'Симулятор покажет, где корпоративный зал может не понять.', 'hall'],
+  ['Покажите гильдии', 'Опубликуйте шутку в ленте и попросите конкретный фидбек.', 'community'],
+  ['Запишитесь на микрофон', 'Первый выход лучше делать с 2-3 проверенными шутками.', 'community'],
+] as const
+
 const AI_AUTHOR = 'Редактор STANDUP LAB'
 const isAI = (a: string) => a.startsWith('ИИ') || a === AI_AUTHOR
+const initials = (n: string) =>
+  n
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
 
 export function Community() {
-  const { posts, challenges, openMics, jokes, addPost, toggleLike, addComment, toggleMic, joinChallenge, settings, toast, log } = useStore()
-  const [tab, setTab] = useState<Tab>('feed')
+  const { posts, events, members, jokes, role, communityTab, openCommunity, go, addPost, toggleLike, addComment, toggleEvent, toggleAttendance, settings, toast, log } = useStore()
+  const rating = useRating()
+  const tab = communityTab === 'members' && role !== 'admin' ? 'feed' : communityTab
+  const setTab = (t: CommunityTab) => openCommunity(t)
   const [sort, setSort] = useState<'new' | 'top'>('new')
   const [composer, setComposer] = useState(false)
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [topic, setTopic] = useState<Topic>('work')
   const [ask, setAsk] = useState('')
-  const [challengeId, setChallengeId] = useState<string>('')
+  const [mark, setMark] = useState<string>('')
 
   const myReviews = posts.reduce((s, p) => s + p.comments.filter((c) => c.author === PROFILE.name).length, 0)
 
   const publish = () => {
     if (!text.trim()) return toast('Добавьте текст шутки', 'error')
-    addPost({ title: title || text.slice(0, 30), text, topic, ask: ask || 'Любой фидбек', challengeId: challengeId || undefined })
-    if (challengeId) joinChallenge(challengeId)
+    addPost({ title: title || text.slice(0, 30), text, topic, ask: ask || 'Любой фидбек' })
     log('community', `Опубликовали шутку «${title || text.slice(0, 24)}» для обратной связи`)
     toast('Опубликовано в ленте гильдии')
     setTitle('')
     setText('')
     setAsk('')
-    setChallengeId('')
     setComposer(false)
     setTab('feed')
     setSort('new')
   }
 
-  const openComposer = (chId = '') => {
-    setChallengeId(chId)
-    setComposer(true)
-  }
+  const tabs: [CommunityTab, string][] = [
+    ['feed', 'Лента'],
+    ['events', 'Мероприятия'],
+    ['rating', 'Рейтинг'],
+    ['learn', 'Новичкам'],
+    ...(role === 'admin' ? ([['members', 'Участники']] as [CommunityTab, string][]) : []),
+  ]
 
   const feed = sort === 'top' ? [...posts].sort((a, b) => b.likes - a.likes) : posts
   const tip = tips[new Date().getDate() % tips.length]
+  const now = Date.now()
+  const upcoming = events.filter((e) => new Date(e.date).getTime() >= now).sort((a, b) => a.date.localeCompare(b.date))
+  const past = events.filter((e) => new Date(e.date).getTime() < now).sort((a, b) => b.date.localeCompare(a.date))
+  const markEvent = events.find((e) => e.id === (mark || past[0]?.id))
+  const maxPoints = rating[0]?.points || 1
+
+  const exportCsv = () => {
+    const head = 'Место;Участник;Должность;Уровень;Очки;Лайки;Разборы;Посещения;Выступления'
+    const rows = rating.map((r) => [r.place, r.member.name, r.member.job, r.member.level, r.points, r.likes, r.comments, r.visits, r.performances].join(';'))
+    const blob = new Blob(['\ufeff' + [head, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `standup-guild-${new Date().toISOString().slice(0, 7)}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
 
   return (
     <div>
       <PageTitle
         title="Комьюнити"
         subtitle={`${COMMUNITY.name}, ${COMMUNITY.members} участников. Модель помогает с черновиком, а проверяют шутку люди.`}
-        actions={<Button onClick={() => openComposer()}>Показать шутку</Button>}
+        actions={<Button onClick={() => setComposer(true)}>Показать шутку</Button>}
       />
 
-      <Segmented options={TABS} value={tab} onChange={setTab} className="mb-6 flex w-full sm:w-auto" />
+      <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <Segmented options={tabs} value={tab} onChange={setTab} className="flex min-w-max sm:min-w-0" />
+      </div>
 
       {tab === 'feed' && (
         <>
-          <Section
-            title="Разбор за разбор"
-            footer={myReviews >= 3 ? 'Ваша следующая шутка получит разбор первой.' : 'Разберите три чужие шутки, и вашу разберут первой.'}
-          >
+          <Section title="Разбор за разбор" footer={myReviews >= 3 ? 'Ваша следующая шутка получит разбор первой.' : 'Разберите три чужие шутки, и вашу разберут первой. Каждый разбор ещё и 2 очка в рейтинг.'}>
             <div className="flex items-center gap-3">
               <div className="flex flex-1 gap-1.5">
                 {[0, 1, 2].map((i) => (
@@ -107,7 +139,6 @@ export function Community() {
                 post={p}
                 onLike={() => toggleLike(p.id)}
                 onComment={(t) => addComment(p.id, t)}
-                challenge={challenges.find((c) => c.id === p.challengeId)?.title}
                 aiReview={async () => {
                   const r = await analyzeJoke(settings, p.text, p.topic, 'observe')
                   addComment(p.id, `${r.data.verdict} Совет: ${r.data.recommendations[0]}`, AI_AUTHOR)
@@ -118,66 +149,93 @@ export function Community() {
         </>
       )}
 
-      {tab === 'mics' && (
-        <Section footer="Расписание демонстрационное. В рабочей версии берётся из календаря гильдии." flush>
-          <div className="hairline">
-            {openMics.map((m) => {
-              const full = m.taken >= m.slots && !m.joined
-              const d = new Date(m.date)
-              return (
+      {tab === 'events' && (
+        <>
+          <Section title="Скоро" footer="Занятия курса идут раз в неделю. На открытый микрофон и концерт нужна запись: слотов для выступления ограниченное число." flush>
+            <div className="hairline">
+              {upcoming.map((m) => {
+                const full = m.slots > 0 && m.taken >= m.slots && !m.joined
+                const d = new Date(m.date)
+                return (
+                  <div key={m.id} className="flex items-center gap-3 px-4 py-3">
+                    <div className="w-11 shrink-0 text-center">
+                      <div className="tabular font-title text-[22px] font-bold leading-none">{d.getDate()}</div>
+                      <div className="text-[11px] text-muted">{d.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '')}</div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] text-muted">{EVENT_KIND[m.kind]}</div>
+                      <div className="text-[15px] font-medium leading-snug">{m.title}</div>
+                      <div className="text-[13px] leading-snug text-muted">
+                        {fmtDate(m.date).split(',')[0]}, {fmtTime(m.date)} · {m.place}
+                      </div>
+                      {m.slots > 0 && (
+                        <div className="tabular text-[13px] text-muted">
+                          Слотов на сцене свободно {Math.max(0, m.slots - m.taken)} из {m.slots}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={m.joined ? 'secondary' : 'primary'}
+                      disabled={full}
+                      onClick={() => {
+                        toggleEvent(m.id)
+                        toast(m.joined ? 'Запись отменена' : m.slots ? 'Вы записаны, слот на 5 минут' : 'Вы записаны', m.joined ? 'info' : 'ok')
+                      }}
+                    >
+                      {full ? 'Мест нет' : m.joined ? 'Вы идёте' : m.slots ? 'Выступить' : 'Пойду'}
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
+          </Section>
+          <Section title="Прошедшие" footer="Посещения отмечает админ гильдии, за каждое 3 очка в рейтинг." flush>
+            <div className="hairline">
+              {past.map((m) => (
                 <div key={m.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="w-11 shrink-0 text-center">
-                    <div className="tabular font-title text-[22px] font-bold leading-none">{d.getDate()}</div>
-                    <div className="text-[13px] text-muted">{d.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '')}</div>
-                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[15px] font-medium leading-snug">{m.title}</div>
-                    <div className="text-[13px] leading-snug text-muted">
-                      {fmtDate(m.date).split(',')[0]}, {fmtTime(m.date)} · {m.place}
-                    </div>
-                    <div className="tabular text-[13px] text-muted">
-                      Свободно {Math.max(0, m.slots - m.taken)} из {m.slots}
+                    <div className="text-[15px] leading-snug">{m.title}</div>
+                    <div className="text-[13px] text-muted">
+                      {fmtDate(m.date)} · {plural(m.attendees.length, ['участник', 'участника', 'участников'])}
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={m.joined ? 'secondary' : 'primary'}
-                    disabled={full}
-                    onClick={() => {
-                      toggleMic(m.id)
-                      toast(m.joined ? 'Запись отменена' : 'Вы записаны, слот на 5 минут', m.joined ? 'info' : 'ok')
-                    }}
-                  >
-                    {full ? 'Мест нет' : m.joined ? 'Вы идёте' : 'Записаться'}
-                  </Button>
+                  {m.attendees.includes(ME) && <span className="text-[13px] text-ok">Вы были</span>}
                 </div>
-              )
-            })}
-          </div>
-        </Section>
+              ))}
+            </div>
+          </Section>
+        </>
       )}
 
-      {tab === 'challenges' && (
-        <Section flush>
-          <div className="hairline">
-            {challenges.map((c) => (
-              <div key={c.id} className="px-4 py-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[16px] font-semibold leading-snug">{c.title}</div>
-                    <p className="mt-1 text-[14px] leading-snug text-ink-2">{c.description}</p>
-                    <p className="mt-1.5 text-[13px] text-muted">
-                      {c.prize} · {c.participants} участников · до {new Date(c.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
-                    </p>
+      {tab === 'rating' && (
+        <>
+          <Section title={`Рейтинг за ${new Date().toLocaleDateString('ru-RU', { month: 'long' })}`} footer={`${POINTS_RULE}. ${PRIZE}.`} flush>
+            <div className="hairline">
+              {rating.map((r) => (
+                <div key={r.member.id} className={cx('flex items-center gap-3 px-4 py-3', r.member.id === ME && 'bg-brand-tint/60')}>
+                  <span className={cx('tabular w-6 shrink-0 text-center font-title text-[17px] font-bold', r.place === 1 ? 'text-brand' : 'text-muted')}>{r.place}</span>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold text-ink-2" aria-hidden>
+                    {initials(r.member.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-medium">
+                      {r.member.name}
+                      {r.member.id === ME && <span className="font-normal text-muted"> · вы</span>}
+                    </div>
+                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-fill">
+                      <div className="grow-x h-full rounded-full bg-ink" style={{ width: `${(r.points / maxPoints) * 100}%` }} />
+                    </div>
+                    <div className="mt-1 text-[13px] text-muted">
+                      {r.likes} лайков · {r.comments} разборов · {r.visits} посещ. · {r.performances} выст.
+                    </div>
                   </div>
-                  <Button size="sm" variant="secondary" onClick={() => openComposer(c.id)}>
-                    Участвовать
-                  </Button>
+                  <span className="tabular shrink-0 text-[17px] font-semibold">{r.points}</span>
                 </div>
-              </div>
-            ))}
-          </div>
-        </Section>
+              ))}
+            </div>
+          </Section>
+        </>
       )}
 
       {tab === 'learn' && (
@@ -186,7 +244,22 @@ export function Community() {
             <div className="text-[16px] font-semibold">{tip.title}</div>
             <p className="mt-1 text-[15px] leading-snug text-ink-2">{tip.text}</p>
           </Section>
-          <Section title="С чего начать" flush>
+          <Section title="Первые шаги в STANDUP LAB" flush>
+            <ol className="hairline">
+              {START.map(([t, d, r], i) => (
+                <li key={t}>
+                  <button onClick={() => (r === 'community' ? setTab(i === 3 ? 'feed' : 'events') : go(r))} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-fill/40 cursor-pointer">
+                    <span className="tabular mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-fill text-[13px] font-semibold text-ink-2">{i + 1}</span>
+                    <span>
+                      <span className="block text-[15px] font-medium">{t}</span>
+                      <span className="block text-[14px] leading-snug text-muted">{d}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </Section>
+          <Section title="Приёмы, которые работают" flush>
             <div className="hairline">
               {tips.map((t) => (
                 <div key={t.title} className="px-4 py-3">
@@ -206,6 +279,84 @@ export function Community() {
               ))}
             </dl>
           </Section>
+        </>
+      )}
+
+      {tab === 'members' && role === 'admin' && (
+        <>
+          <Section title="Итоги месяца" footer="Таблицу можно выгрузить для отчёта гильдии или для вручения подарка.">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="text-[13px] text-muted">Лидер месяца</div>
+                <div className="text-[17px] font-semibold">{rating[0]?.member.name}</div>
+                <div className="text-[13px] text-muted">
+                  {rating[0]?.points} очков · {rating[0]?.member.level}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" onClick={exportCsv} icon={<Download className="size-4" />}>
+                  Выгрузить CSV
+                </Button>
+                <Button size="sm" onClick={() => toast(`Подарок для: ${rating[0]?.member.name}. Отметка сохранена`)}>
+                  Вручить подарок
+                </Button>
+              </div>
+            </div>
+          </Section>
+
+          <Section
+            title="Отметить посещение"
+            aside={
+              <select value={markEvent?.id ?? ''} onChange={(e) => setMark(e.target.value)} aria-label="Мероприятие" className="max-w-[60%] cursor-pointer truncate bg-transparent text-right text-[13px] text-brand outline-none">
+                {events
+                  .slice()
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {new Date(e.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}, {e.title}
+                    </option>
+                  ))}
+              </select>
+            }
+            footer={markEvent ? `Отмечено ${markEvent.attendees.length} из ${members.length}. Очки за посещение начисляются сразу после прошедшего мероприятия.` : undefined}
+            flush
+          >
+            <div className="hairline">
+              {members.map((m) => {
+                const on = !!markEvent?.attendees.includes(m.id)
+                const s = rating.find((r) => r.member.id === m.id)!
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => markEvent && toggleAttendance(markEvent.id, m.id)}
+                    role="checkbox"
+                    aria-checked={on}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill/40 cursor-pointer first:rounded-t-[14px] last:rounded-b-[14px]"
+                  >
+                    <span className={cx('grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors', on ? 'border-ink bg-ink text-white' : 'border-line')}>
+                      {on && <Check className="size-3.5" strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px]">
+                        {m.name}
+                        {m.admin && <span className="text-muted"> · админ</span>}
+                      </span>
+                      <span className="block truncate text-[13px] text-muted">
+                        {m.job} · {m.level}
+                      </span>
+                    </span>
+                    <span className="hidden text-right text-[13px] text-muted sm:block">
+                      {s.visits} посещ. · {s.comments} разб.
+                    </span>
+                    <span className="tabular w-10 shrink-0 text-right text-[15px] font-semibold">{s.points}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </Section>
+          <p className="-mt-4 mb-8 px-4 text-[13px] text-muted">
+            Очки: лайк {POINTS.like}, разбор {POINTS.comment}, посещение {POINTS.visit}, выступление {POINTS.performance}.
+          </p>
         </>
       )}
 
@@ -242,27 +393,15 @@ export function Community() {
           <Field label="Какой фидбек нужен">
             <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Например, работает ли панч" className={cx(inputCls, 'bg-white')} />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Тема">
-              <Select value={topic} onChange={(e) => setTopic(e.target.value as Topic)} className="[&_select]:bg-white">
-                {Object.entries(TOPICS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Челлендж">
-              <Select value={challengeId} onChange={(e) => setChallengeId(e.target.value)} className="[&_select]:bg-white">
-                <option value="">Без челленджа</option>
-                {challenges.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+          <Field label="Тема">
+            <Select value={topic} onChange={(e) => setTopic(e.target.value as Topic)} className="[&_select]:bg-white">
+              {Object.entries(TOPICS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="secondary" onClick={() => setComposer(false)}>
               Отмена
@@ -275,7 +414,7 @@ export function Community() {
   )
 }
 
-function PostCard({ post, onLike, onComment, aiReview, challenge }: { post: Post; onLike: () => void; onComment: (t: string) => void; aiReview: () => Promise<void>; challenge?: string }) {
+function PostCard({ post, onLike, onComment, aiReview }: { post: Post; onLike: () => void; onComment: (t: string) => void; aiReview: () => Promise<void> }) {
   const [val, setVal] = useState('')
   const [show, setShow] = useState(post.comments.length <= 2)
   const [busy, setBusy] = useState(false)
@@ -295,7 +434,6 @@ function PostCard({ post, onLike, onComment, aiReview, challenge }: { post: Post
           <div className="text-[15px] font-medium">{post.author}</div>
           <div className="truncate text-[13px] text-muted">
             {post.role} · {ago(post.createdAt)}
-            {challenge && ` · ${challenge}`}
           </div>
         </div>
       </div>
