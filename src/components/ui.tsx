@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import type { JokeStatus } from '../types'
 import { STATUSES } from '../config'
@@ -265,7 +266,8 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
     }
   }, [open])
   if (!open) return null
-  return (
+  // Портал в body: иначе лист, открытый из шапки с backdrop-blur, зажимается в её 56 px
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 fade-in sm:items-center sm:p-6" onMouseDown={onClose}>
       <div
         ref={box}
@@ -283,7 +285,8 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
         </div>
         <div className="px-5 pb-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
