@@ -180,6 +180,7 @@ API на Node.js / TypeScript
 | Vite | сборка |
 | Tailwind CSS 4 | стили |
 | lucide-react | иконки |
+| three.js | 3D-микрофон на Главной (модель сделана в Blender) |
 
 Других зависимостей нет, вызов модели идёт обычным `fetch` к OpenAI-совместимому API.
 

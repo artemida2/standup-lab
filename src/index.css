@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './stage.css';
 
 /*
   Токены сняты с mws.ru (палитра MWS) и собраны в грамматике iOS:

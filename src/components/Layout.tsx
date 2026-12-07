@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import {
   Armchair,
   Bell,
   BookOpen,
+  ChevronDown,
   House,
   Lightbulb,
   ListOrdered,
@@ -16,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../store/store'
 import type { Route } from '../store/store'
-import { COMMUNITY, PROFILE } from '../config'
+import { PROFILE } from '../config'
 import { Segmented, Sheet, ago, cx } from './ui'
 import type { Role } from '../types'
 import { DemoTour } from './DemoTour'
@@ -129,7 +131,7 @@ function AiStatus({ onClick }: { onClick?: () => void }) {
   )
 }
 
-function Notifications() {
+function Notifications({ dark = false }: { dark?: boolean }) {
   const { notifications, readNotifications } = useStore()
   const [open, setOpen] = useState(false)
   const unread = notifications.filter((n) => !n.read).length
@@ -140,11 +142,11 @@ function Notifications() {
           setOpen(true)
           readNotifications()
         }}
-        className="relative grid size-9 place-items-center rounded-full text-ink-2 hover:bg-fill cursor-pointer"
+        className={cx('relative grid size-9 place-items-center rounded-full cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill')}
         aria-label={unread ? `Уведомления, непрочитанных: ${unread}` : 'Уведомления'}
       >
         <Bell className="size-[19px]" />
-        {unread > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand ring-2 ring-white" />}
+        {unread > 0 && <span className={cx('absolute right-1.5 top-1.5 size-2 rounded-full bg-brand ring-2', dark ? 'ring-[#140c0e]' : 'ring-white')} />}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Уведомления">
         <div className="group-box hairline">
@@ -163,7 +165,7 @@ function Notifications() {
 function Toasts() {
   const { toasts, dismissToast } = useStore()
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-28" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="pointer-events-auto flex max-w-md items-center gap-4 rounded-[14px] bg-ink/95 py-3 pl-4 pr-3 text-[15px] text-white shadow-[0_8px_24px_rgba(13,16,18,.25)] sheet-in">
           <span className="flex-1">{t.text}</span>
@@ -184,70 +186,202 @@ function Toasts() {
   )
 }
 
+// На Главной в начале страницы зал тёмный: шапка и док тоже тёмные, пока не включился свет
+function useStageDark(route: Route) {
+  const [dark, setDark] = useState(route === 'home')
+  useEffect(() => {
+    if (route !== 'home') return setDark(false)
+    let raf = 0
+    const check = () => {
+      raf = 0
+      const w = document.querySelector<HTMLElement>('.st-wrap')
+      if (!w) return setDark(false)
+      const p = -w.getBoundingClientRect().top / Math.max(1, w.offsetHeight - innerHeight)
+      setDark(p < 0.8)
+    }
+    const on = () => (raf ||= requestAnimationFrame(check))
+    check()
+    addEventListener('scroll', on, { passive: true })
+    addEventListener('resize', on)
+    return () => {
+      removeEventListener('scroll', on)
+      removeEventListener('resize', on)
+      cancelAnimationFrame(raf)
+    }
+  }, [route])
+  return dark
+}
+
+// Сет-лист: все разделы на листке комика, открывается по логотипу
+function SetList({ open, onClose, onProfile, onTour }: { open: boolean; onClose: () => void; onProfile: () => void; onTour: () => void }) {
+  const { route, go, jokes, ideas, sets, posts, settings } = useStore()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement as HTMLElement | null
+    box.current?.querySelector<HTMLElement>('[aria-current="page"], button')?.focus()
+    const on = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', on)
+    return () => {
+      removeEventListener('keydown', on)
+      opener?.focus?.()
+    }
+  }, [open, onClose])
+  if (!open) return null
+  const drafts = jokes.filter((j) => j.status === 'draft').length
+  const ready = jokes.filter((j) => j.status === 'ready').length
+  const note: Partial<Record<Route, string>> = {
+    home: route === 'home' ? 'сейчас' : '',
+    ideas: `${ideas.length} в блокноте`,
+    doctor: `${drafts} ждут`,
+    hall: `${ready} готовы`,
+    sets: `${sets.length} сета`,
+    library: `${jokes.length} шуток`,
+    community: `${posts.length} постов`,
+  }
+  const item = (id: Route, label: string, i: number) => (
+    <li key={id}>
+      <button
+        onClick={() => {
+          go(id)
+          onClose()
+        }}
+        aria-current={route === id ? 'page' : undefined}
+        className={cx(
+          'grid h-9 w-full grid-cols-[32px_1fr_auto] items-center rounded-[6px] px-1.5 text-left text-[17px] font-medium hover:bg-brand/8 cursor-pointer',
+          route === id && 'line-through decoration-brand decoration-2',
+        )}
+      >
+        <b className="tabular font-title text-[13px] text-brand">{String(i).padStart(2, '0')}</b>
+        {label}
+        <span className="text-[13px] font-normal text-muted no-underline">{note[id]}</span>
+      </button>
+    </li>
+  )
+  let n = 0
+  return createPortal(
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[#050304]/55 p-4 backdrop-blur-sm fade-in" onMouseDown={onClose}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label="Сет-лист: разделы" className="paper" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-title text-[22px] font-bold">Сет-лист</h2>
+          <span className="text-[13px] text-muted">{PROFILE.name}</span>
+        </div>
+        {GROUPS.map(([g, label]) => (
+          <div key={g}>
+            {label && <div className="mx-1.5 mb-0.5 mt-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{label}</div>}
+            <ol className={g === 'top' ? 'mt-3' : ''}>{NAV.filter((x) => x.group === g).map((x) => item(x.id, x.label, ++n))}</ol>
+          </div>
+        ))}
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-dashed border-ink/15 pt-3 text-[13px]">
+          <button onClick={() => (go('settings'), onClose())} className="text-ink-2 hover:text-brand cursor-pointer">
+            Подключение ИИ · {settings.mode === 'llm' ? 'модель' : 'демо'}
+          </button>
+          <button onClick={() => (onClose(), onProfile())} className="text-ink-2 hover:text-brand cursor-pointer">
+            Профиль и роль
+          </button>
+          <button onClick={() => (onClose(), onTour())} className="text-ink-2 hover:text-brand cursor-pointer">
+            Демо-тур
+          </button>
+          <span className="ml-auto text-muted">Esc</span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const { route, go, role } = useStore()
   const [more, setMore] = useState(false)
   const [profile, setProfile] = useState(false)
   const [tour, setTour] = useState(false)
+  const [setlist, setSetlist] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
-  useEffect(() => mainRef.current?.focus({ preventScroll: true }), [route])
+  const dark = useStageDark(route)
+  const closeSet = useCallback(() => setSetlist(false), [])
+  const home = route === 'home'
+  useEffect(() => {
+    mainRef.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [route])
 
   return (
-    <div className="min-h-screen overflow-x-clip lg:flex">
-      {/* Боковая панель, как в iPadOS */}
-      <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-line bg-white lg:flex">
-        <div className="flex h-16 items-center px-6">
-          <button onClick={() => go('home')} className="cursor-pointer" aria-label="На главную">
-            <Wordmark />
-          </button>
-        </div>
-        <nav className="flex-1 overflow-auto px-3" aria-label="Разделы">
-          {GROUPS.map(([g, label]) => (
-            <div key={g} className="mb-4 space-y-0.5">
-              {label && <div className="px-3 pb-1 text-[13px] text-faint">{label}</div>}
-              {NAV.filter((n) => n.group === g).map((n) => (
-                <NavItem key={n.id} {...n} />
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="space-y-0.5 border-t border-line px-3 py-3">
-          <AiStatus />
-          <button onClick={() => setTour(true)} className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[15px] text-ink-2 hover:bg-fill cursor-pointer">
-            <Play className={cx(I, 'text-muted')} />
+    <div className="min-h-screen overflow-x-clip">
+      {/* Шапка на компьютере: логотип открывает сет-лист, справа профиль и уведомления */}
+      <header
+        className={cx(
+          'fixed inset-x-0 top-0 z-40 hidden h-16 items-center gap-3 px-6 transition-[background-color,border-color,color] duration-300 lg:flex',
+          dark ? 'border-b border-transparent text-white' : 'border-b border-line/70 bg-canvas/85 text-ink backdrop-blur-xl',
+        )}
+      >
+        <button
+          onClick={() => setSetlist(true)}
+          className={cx('-ml-2 flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 cursor-pointer', dark ? 'hover:bg-white/10' : 'hover:bg-fill-2')}
+          aria-label="Открыть сет-лист разделов"
+          title="Сет-лист"
+        >
+          <Wordmark />
+          <ChevronDown className="size-4 opacity-60" />
+        </button>
+        <div className="ml-auto flex items-center gap-1">
+          <AiPill dark={dark} />
+          <button onClick={() => setTour(true)} className={cx('flex h-9 items-center gap-2 rounded-full px-3 text-[14px] cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill-2')}>
+            <Play className="size-4" />
             Демо-тур
           </button>
-        </div>
-        <div className="flex items-center gap-1 border-t border-line px-3 py-3">
-          <button onClick={() => setProfile(true)} className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2 py-1.5 text-left hover:bg-fill cursor-pointer">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold">{initials(PROFILE.name)}</span>
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="block truncate text-[15px] font-medium">{PROFILE.name}</span>
-              <span className="block truncate text-[13px] text-muted">{role === 'admin' ? 'Админ гильдии' : COMMUNITY.name}</span>
+          <Notifications dark={dark} />
+          <button onClick={() => setProfile(true)} className={cx('ml-1 flex items-center gap-2 rounded-full py-1 pl-1 pr-3 cursor-pointer', dark ? 'hover:bg-white/10' : 'hover:bg-fill-2')}>
+            <span className={cx('grid size-8 place-items-center rounded-full text-[13px] font-semibold', dark ? 'bg-white/15' : 'bg-fill-2')}>{initials(PROFILE.name)}</span>
+            <span className="text-left leading-tight">
+              <span className="block text-[14px] font-medium">{PROFILE.name.split(' ')[0]}</span>
+              <span className={cx('block text-[11px]', dark ? 'text-white/55' : 'text-muted')}>{role === 'admin' ? 'Админ гильдии' : 'Участник'}</span>
             </span>
           </button>
-          <Notifications />
         </div>
-      </aside>
+      </header>
 
-      <div className="min-w-0 flex-1">
-        {/* Верхняя строка на телефоне */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line/70 bg-canvas/90 px-4 backdrop-blur-xl lg:hidden">
-          <button onClick={() => go('home')} className="cursor-pointer" aria-label="На главную">
-            <Wordmark />
+      {/* Верхняя строка на телефоне */}
+      <header
+        className={cx(
+          'sticky top-0 z-30 flex h-14 items-center justify-between px-4 backdrop-blur-xl transition-colors lg:hidden',
+          dark ? 'bg-[#0c0708]/80 text-white' : 'border-b border-line/70 bg-canvas/90',
+        )}
+      >
+        <button onClick={() => setSetlist(true)} className="flex items-center gap-1 cursor-pointer" aria-label="Открыть сет-лист разделов">
+          <Wordmark />
+          <ChevronDown className="size-4 opacity-60" />
+        </button>
+        <div className="flex items-center">
+          <button onClick={() => setTour(true)} className={cx('grid size-9 place-items-center rounded-full cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill')} aria-label="Демо-тур">
+            <Play className="size-[19px]" />
           </button>
-          <div className="flex items-center">
-            <button onClick={() => setTour(true)} className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-fill cursor-pointer" aria-label="Демо-тур">
-              <Play className="size-[19px]" />
-            </button>
-            <Notifications />
-          </div>
-        </header>
+          <Notifications dark={dark} />
+        </div>
+      </header>
 
-        <main ref={mainRef} tabIndex={-1} className="mx-auto max-w-[920px] px-4 pb-28 pt-6 outline-none sm:px-8 lg:pb-16 lg:pt-12">
-          {children}
-        </main>
-      </div>
+      <main
+        ref={mainRef}
+        tabIndex={-1}
+        className={cx('outline-none', home ? '' : 'mx-auto max-w-[960px] px-4 pb-28 pt-6 sm:px-8 lg:pb-36 lg:pt-28')}
+      >
+        {children}
+      </main>
+
+      {/* Док на компьютере */}
+      <nav
+        aria-label="Разделы"
+        className={cx(
+          'fixed bottom-5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-1 rounded-[22px] border p-1.5 backdrop-blur-xl backdrop-saturate-150 transition-colors duration-300 lg:flex',
+          dark ? 'border-white/12 bg-[#140c0e]/60' : 'border-line bg-white/85 shadow-[0_10px_30px_-12px_rgba(13,16,18,.28)]',
+        )}
+      >
+        {NAV.map((n, i) => (
+          <Fragment key={n.id}>
+            {(i === 1 || i === NAV.length - 1) && <span className={cx('mx-1 h-8 w-px', dark ? 'bg-white/15' : 'bg-line')} aria-hidden />}
+            <DockItem {...n} dark={dark} />
+          </Fragment>
+        ))}
+      </nav>
 
       {/* Нижняя панель вкладок на телефоне */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden" aria-label="Разделы">
@@ -296,10 +430,41 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </Sheet>
 
+      <SetList open={setlist} onClose={closeSet} onProfile={() => setProfile(true)} onTour={() => setTour(true)} />
       <ProfileSheet open={profile} onClose={() => setProfile(false)} />
 
       {tour && <DemoTour onClose={() => setTour(false)} />}
       <Toasts />
     </div>
+  )
+}
+
+function DockItem({ id, short, icon, dark }: { id: Route; short: string; icon: ReactNode; dark: boolean }) {
+  const { route, go } = useStore()
+  const active = route === id
+  return (
+    <button
+      onClick={() => go(id)}
+      aria-current={active ? 'page' : undefined}
+      className={cx(
+        'relative flex w-[68px] flex-col items-center gap-1 rounded-[16px] pb-1.5 pt-2 text-[11px] font-medium transition-colors cursor-pointer',
+        dark ? (active ? 'text-white' : 'text-white/65 hover:bg-white/10 hover:text-white') : active ? 'text-brand' : 'text-muted hover:bg-fill hover:text-ink',
+      )}
+    >
+      {icon}
+      {short}
+      {active && <span className="absolute -bottom-0.5 size-1 rounded-full bg-brand" aria-hidden />}
+    </button>
+  )
+}
+
+function AiPill({ dark }: { dark: boolean }) {
+  const { settings, go } = useStore()
+  const live = settings.mode === 'llm'
+  return (
+    <button onClick={() => go('settings')} className={cx('flex h-9 items-center gap-2 rounded-full px-3 text-[14px] cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill-2')} title="Подключение ИИ">
+      <span className={cx('size-1.5 rounded-full', live ? 'bg-ok' : dark ? 'bg-white/40' : 'bg-faint')} />
+      {live ? 'Модель' : 'Демо-движок'}
+    </button>
   )
 }

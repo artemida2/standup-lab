@@ -6,4 +6,6 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  // three.js грузится отдельным чанком только на Главной, после первой отрисовки
+  build: { chunkSizeWarningLimit: 700 },
 })
