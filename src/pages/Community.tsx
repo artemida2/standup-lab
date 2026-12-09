@@ -784,7 +784,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 function GuildHero({ next, weekPosts, onPost, onEvents }: { next?: GuildEvent; weekPosts: number; onPost: () => void; onEvents: () => void }) {
   const d = next ? new Date(next.date) : null
   return (
-    <section className="gh mb-6" aria-label="Стендап-гильдия">
+    <section className="gh mb-6" aria-label="Стендап-сообщество">
       <div className="st-wall" aria-hidden />
       <div className="gh-spot" aria-hidden />
       <img className="gh-mic" src={`${import.meta.env.BASE_URL}mic-poster-top.webp`} alt="" aria-hidden />

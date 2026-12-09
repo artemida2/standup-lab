@@ -318,7 +318,7 @@ function SetList({ open, onClose, onProfile, onTour }: { open: boolean; onClose:
           {[
             [`Подключение ИИ · ${settings.mode === 'llm' ? 'модель' : 'демо'}`, () => (go('settings'), onClose())],
             ['Профиль и роль', () => (onClose(), onProfile())],
-            ['Демо-тур', () => (onClose(), onTour())],
+            ['Презентация', () => (onClose(), onTour())],
           ].map(([t, fn]) => (
             <button key={t as string} onClick={fn as () => void} className="rounded-full bg-white/[.08] px-3 py-1.5 text-[13px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer">
               {t as string}
@@ -368,7 +368,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <AiPill dark={dark} />
           <button onClick={() => setTour(true)} className={cx('flex h-9 items-center gap-2 rounded-full px-3 text-[14px] cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill-2')}>
             <Play className="size-4" />
-            Демо-тур
+            Презентация
           </button>
           <Notifications dark={dark} />
           <button onClick={() => setProfile(true)} className={cx('ml-1 flex items-center gap-2 rounded-full py-1 pl-1 pr-3 cursor-pointer', dark ? 'hover:bg-white/10' : 'hover:bg-fill-2')}>
@@ -393,7 +393,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <ChevronDown className="size-4 opacity-60" />
         </button>
         <div className="flex items-center">
-          <button onClick={() => setTour(true)} className={cx('grid size-9 place-items-center rounded-full cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill')} aria-label="Демо-тур">
+          <button onClick={() => setTour(true)} className={cx('grid size-9 place-items-center rounded-full cursor-pointer', dark ? 'text-white/80 hover:bg-white/10' : 'text-ink-2 hover:bg-fill')} aria-label="Презентация">
             <Play className="size-[19px]" />
           </button>
           <Notifications dark={dark} />
@@ -403,7 +403,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <main
         ref={mainRef}
         tabIndex={-1}
-        className={cx('outline-none', home ? '' : 'mx-auto max-w-[960px] px-4 pb-28 pt-6 sm:px-8 lg:pb-36 lg:pt-28')}
+        className={cx('outline-none', home ? '' : 'mx-auto max-w-[1180px] px-4 pb-28 pt-6 sm:px-8 lg:pb-36 lg:pt-28')}
       >
         {children}
       </main>

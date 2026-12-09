@@ -2,7 +2,7 @@ import type { Audience, HumorStyle, JokeStatus, SetSection, Topic } from './type
 
 // Название сообщества и профиль. Поменяйте под свою гильдию.
 export const COMMUNITY = {
-  name: 'Стендап-гильдия MWS',
+  name: 'Стендап-сообщество MWS',
   short: 'Гильдия',
   members: 148,
 }

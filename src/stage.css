@@ -152,7 +152,7 @@
 .pz-mic-hero { position: absolute; right: 70px; bottom: -40px; height: 108%; transform: rotate(-5deg); filter: drop-shadow(0 30px 60px rgba(0, 0, 0, 0.6));
   -webkit-mask: linear-gradient(180deg, #000 75%, transparent 100%); mask: linear-gradient(180deg, #000 75%, transparent 100%); }
 .pz-loop { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.pz-loop-step { position: relative; border-radius: 22px; background: rgba(255, 255, 255, 0.07); padding: 26px 24px 28px; }
+.pz-loop-step { position: relative; border-radius: 22px; background: rgba(255, 255, 255, 0.07); padding: 24px 24px 26px; }
 .pz-loop-n { position: absolute; right: 22px; top: 18px; font-family: var(--font-title); font-weight: 800; font-size: 28px; color: rgba(255, 255, 255, 0.18); }
 .pz-loop-verb { font-family: var(--font-title); font-weight: 800; font-size: 28px; color: #ff4d6d; }
 .pz-loop-name { margin-top: 10px; font-size: 22px; font-weight: 600; }
@@ -177,3 +177,11 @@
 .pz-go { border-radius: 999px; background: #ff0032; color: #fff; padding: 8px 16px; font-size: 15px; font-weight: 600; }
 .pz-go:hover { background: #ec022e; }
 @media (prefers-reduced-motion: reduce) { .pz-in, .pz-neon, .pz-neon b { animation: none; } }
+.pz-loop-what-lg { font-size: 19px; color: rgba(255, 255, 255, 0.7); margin-top: 10px; }
+.pz-flow { display: flex; align-items: baseline; gap: 22px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.pz-flow-k { font-size: 17px; color: rgba(255, 255, 255, 0.5); }
+.pz-flow-v { font-size: 22px; font-weight: 600; color: rgba(255, 255, 255, 0.85); letter-spacing: 0.01em; }
+.pz-arch-lg .pz-box { padding: 32px 20px 36px; border-radius: 22px; min-height: 200px; }
+.pz-arch-lg .pz-box-t { font-size: 25px; white-space: nowrap; }
+.pz-arch-lg .pz-box-s { margin-top: 12px; font-size: 19px; }
+.pz-arch-lg .pz-arrow { flex-basis: 44px; }

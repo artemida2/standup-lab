@@ -265,7 +265,7 @@ function Stage({ name, sub, jokes, onSubmit }: { name: string; sub: string; joke
           <div className="st-neon-1">
             STAND<b>U</b>P
           </div>
-          <div className="st-neon-2">lab · открытый микрофон</div>
+          <div className="st-neon-2">lab · стендап-сообщество</div>
         </div>
         <div className="st-spot" />
         <div className="st-lip" />
@@ -274,7 +274,7 @@ function Stage({ name, sub, jokes, onSubmit }: { name: string; sub: string; joke
 
         <div className="st-hello">
           <h1 className="font-title text-[22px] font-bold leading-tight">Привет, {name}.</h1>
-          <p className="mt-2 text-[15px] leading-snug text-white/60">{sub}</p>
+          <p className="mt-2 text-[15px] leading-snug text-white/60">Добро пожаловать в стендап-сообщество MWS. {sub}</p>
         </div>
 
         <div className="st-cue">

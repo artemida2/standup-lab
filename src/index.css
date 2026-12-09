@@ -58,6 +58,12 @@ body {
   outline-offset: 2px;
   border-radius: 8px;
 }
+
+/* Фокус, поставленный кодом (main при смене раздела), рамку не рисует */
+[tabindex='-1']:focus,
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
 ::selection {
   background: #ffdeda;
   color: var(--color-ink);
