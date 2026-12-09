@@ -354,7 +354,7 @@ export function JokeDoctor() {
               Скопировать разбор
             </Button>
             <Button variant="plain" onClick={() => go('community')}>
-              Показать гильдии
+              Выложить в гильдию
             </Button>
           </div>
         </div>

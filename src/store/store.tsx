@@ -89,7 +89,7 @@ interface Toast {
 
 export type CommunityTab = 'feed' | 'events' | 'rating' | 'learn' | 'members'
 
-interface Store extends Data {
+export interface Store extends Data {
   route: Route
   go: (r: Route) => void
   // роль в демо: участник или админ гильдии (в рабочей версии приходит из SSO-группы)

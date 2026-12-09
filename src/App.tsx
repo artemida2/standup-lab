@@ -8,9 +8,20 @@ import { SetBuilder } from './pages/SetBuilder'
 import { JokeLibrary } from './pages/JokeLibrary'
 import { Community } from './pages/Community'
 import { SettingsPage } from './pages/Settings'
+import { PitchDeck } from './pitch/slides'
+import { useEffect, useState } from 'react'
+
+const isPitch = () => window.location.hash.startsWith('#/pitch')
 
 export function App() {
   const { route } = useStore()
+  const [pitch, setPitch] = useState(isPitch)
+  useEffect(() => {
+    const on = () => setPitch(isPitch())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  if (pitch) return <PitchDeck />
   const page = {
     home: <Home />,
     doctor: <JokeDoctor />,
