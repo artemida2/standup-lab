@@ -22,6 +22,7 @@ import { PROFILE } from '../config'
 import { Segmented, Sheet, ago, cx, plural } from './ui'
 import type { Role } from '../types'
 import { DemoTour } from './DemoTour'
+import { SideRail } from './SideRail'
 import { ME } from '../data/seed'
 
 const I = 'size-[19px]'
@@ -400,13 +401,19 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main
-        ref={mainRef}
-        tabIndex={-1}
-        className={cx('outline-none', home ? '' : 'mx-auto max-w-[1180px] px-4 pb-28 pt-6 sm:px-8 lg:pb-36 lg:pt-28')}
-      >
-        {children}
-      </main>
+      {home ? (
+        <main ref={mainRef} tabIndex={-1} className="outline-none">
+          {children}
+        </main>
+      ) : (
+        // Основная колонка 960 px; на экранах от 1400 px справа появляется сводка
+        <div className="mx-auto flex max-w-[960px] gap-8 px-4 sm:px-8 min-[1400px]:max-w-[1320px]">
+          <main ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 pb-28 pt-6 outline-none lg:pb-36 lg:pt-28">
+            {children}
+          </main>
+          <SideRail />
+        </div>
+      )}
 
       {/* Док на компьютере */}
       <nav
