@@ -25,8 +25,9 @@ import {
   seedSets,
 } from '../data/seed'
 import { DEFAULT_AI, PROFILE } from '../config'
+import { ME } from '../data/seed'
 
-const DATA_KEY = 'standup-lab:data:v2'
+const DATA_KEY = 'standup-lab:data:v4'
 const ROLE_KEY = 'standup-lab:role:v1'
 const SETTINGS_KEY = 'standup-lab:ai:v1'
 
@@ -39,6 +40,7 @@ interface Data {
   notifications: Notification[]
   events: GuildEvent[]
   members: Member[]
+  hideMe: boolean // не показывать меня в рейтинге
 }
 
 const seed = (): Data => ({
@@ -50,6 +52,7 @@ const seed = (): Data => ({
   notifications: seedNotifications,
   events: seedEvents,
   members: seedMembers,
+  hideMe: false,
 })
 
 const load = <T,>(key: string, fallback: () => T): T => {
@@ -115,10 +118,22 @@ interface Store extends Data {
   deleteSet: (id: string) => void
   // комьюнити
   addPost: (p: Pick<Post, 'title' | 'text' | 'topic' | 'ask'>) => void
+  deletePost: (id: string) => void
+  restorePost: (p: Post, index: number) => void
   toggleLike: (id: string) => void
   addComment: (postId: string, text: string, author?: string) => void
+  deleteComment: (postId: string, commentId: string) => void
+  // модерация (админ гильдии) и приватность
+  toggleBlock: (memberId: string) => void
+  setHideMe: (v: boolean) => void
+  // мероприятия: участник записывается прийти, админ отмечает, кто был и кто выступал
   toggleEvent: (id: string) => void
   toggleAttendance: (eventId: string, memberId: string) => void
+  togglePerformer: (eventId: string, memberId: string) => void
+  addToEvent: (eventId: string, memberId: string) => void
+  removeFromEvent: (eventId: string, memberId: string) => void
+  deleteEvent: (id: string) => void
+  restoreEvent: (e: GuildEvent) => void
   // прочее
   log: (kind: Activity['kind'], text: string) => void
   readNotifications: () => void
@@ -288,6 +303,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ...d.posts,
           ],
         })),
+      deletePost: (id) => patch((d) => ({ posts: d.posts.filter((p) => p.id !== id) })),
+      restorePost: (p, index) =>
+        patch((d) => (d.posts.some((x) => x.id === p.id) ? {} : { posts: [...d.posts.slice(0, index), p, ...d.posts.slice(index)] })),
+      deleteComment: (postId, commentId) =>
+        patch((d) => ({ posts: d.posts.map((p) => (p.id === postId ? { ...p, comments: p.comments.filter((c) => c.id !== commentId) } : p)) })),
+      toggleBlock: (memberId) =>
+        patch((d) => ({ members: d.members.map((m) => (m.id === memberId ? { ...m, blocked: !m.blocked } : m)) })),
+      setHideMe: (v) => patch(() => ({ hideMe: v })),
       toggleLike: (id) =>
         patch((d) => ({
           posts: d.posts.map((p) => (p.id === id ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p)),
@@ -302,16 +325,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })),
       toggleEvent: (id) =>
         patch((d) => ({
-          events: d.events.map((m) => (m.id === id ? { ...m, joined: !m.joined, taken: m.taken + (m.joined ? -1 : 1) } : m)),
+          events: d.events.map((e) => (e.id !== id ? e : { ...e, going: e.going.includes(ME) ? e.going.filter((x) => x !== ME) : [...e.going, ME] })),
         })),
       toggleAttendance: (eventId, memberId) =>
+        patch((d) => ({
+          events: d.events.map((e) => {
+            if (e.id !== eventId) return e
+            const was = e.attendees.includes(memberId)
+            // не был, значит и не выступал
+            return was
+              ? { ...e, attendees: e.attendees.filter((x) => x !== memberId), performers: e.performers.filter((x) => x !== memberId) }
+              : { ...e, attendees: [...e.attendees, memberId] }
+          }),
+        })),
+      togglePerformer: (eventId, memberId) =>
+        patch((d) => ({
+          events: d.events.map((e) => {
+            if (e.id !== eventId) return e
+            if (e.performers.includes(memberId)) return { ...e, performers: e.performers.filter((x) => x !== memberId) }
+            // выступал, значит точно был
+            return { ...e, performers: [...e.performers, memberId], attendees: e.attendees.includes(memberId) ? e.attendees : [...e.attendees, memberId] }
+          }),
+        })),
+      addToEvent: (eventId, memberId) =>
+        patch((d) => ({
+          events: d.events.map((e) => {
+            if (e.id !== eventId) return e
+            const past = new Date(e.date).getTime() < Date.now()
+            return {
+              ...e,
+              going: e.going.includes(memberId) ? e.going : [...e.going, memberId],
+              attendees: past && !e.attendees.includes(memberId) ? [...e.attendees, memberId] : e.attendees,
+            }
+          }),
+        })),
+      removeFromEvent: (eventId, memberId) =>
         patch((d) => ({
           events: d.events.map((e) =>
             e.id !== eventId
               ? e
-              : { ...e, attendees: e.attendees.includes(memberId) ? e.attendees.filter((x) => x !== memberId) : [...e.attendees, memberId] },
+              : { ...e, going: e.going.filter((x) => x !== memberId), attendees: e.attendees.filter((x) => x !== memberId), performers: e.performers.filter((x) => x !== memberId) },
           ),
         })),
+      deleteEvent: (id) => patch((d) => ({ events: d.events.filter((e) => e.id !== id) })),
+      restoreEvent: (ev) => patch((d) => ({ events: d.events.some((e) => e.id === ev.id) ? d.events.map((e) => (e.id === ev.id ? ev : e)) : [...d.events, ev] })),
       log,
       readNotifications: () =>
         patch((d) => ({ notifications: d.notifications.map((n) => ({ ...n, read: true })) })),

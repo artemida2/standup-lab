@@ -19,12 +19,12 @@ import {
 import { useStore } from '../store/store'
 import type { Route } from '../store/store'
 import { PROFILE } from '../config'
-import { Segmented, Sheet, ago, cx } from './ui'
+import { Segmented, Sheet, ago, cx, plural } from './ui'
 import type { Role } from '../types'
 import { DemoTour } from './DemoTour'
 
 const I = 'size-[19px]'
-// Порядок разделов повторяет путь шутки: написать, разобрать, проверить, выступить
+// Порядок разделов повторяет путь шутки: идея, шутка, разбор, проверка на зале, выступление
 export const NAV: { id: Route; label: string; short: string; icon: ReactNode; group: 'top' | 'work' | 'guild' }[] = [
   { id: 'home', label: 'Главная', short: 'Главная', icon: <House className={I} />, group: 'top' },
   { id: 'ideas', label: 'Генератор идей', short: 'Идеи', icon: <Lightbulb className={I} />, group: 'work' },
@@ -78,7 +78,7 @@ function NavItem({ id, label, icon, onClick }: { id: Route; label: string; icon:
 }
 
 function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { role, setRole, toast } = useStore()
+  const { role, setRole, hideMe, setHideMe, toast } = useStore()
   return (
     <Sheet open={open} onClose={onClose} title="Профиль">
       <div className="group-box flex items-center gap-3 p-4">
@@ -103,8 +103,28 @@ function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void })
           className="flex w-full"
         />
         <p className="mt-2 px-1 text-[13px] leading-snug text-muted">
-          В рабочей версии роль не переключается вручную: она приходит из группы в корпоративном SSO. Админ видит участников, отмечает посещения и подводит итоги месяца.
+          В рабочей версии роль не переключается вручную: она приходит из группы в корпоративном SSO. Админ модерирует ленту, видит участников, отмечает посещения и подводит итоги месяца.
         </p>
+      </div>
+      <div className="mt-5">
+        <span className="mb-1.5 block px-1 text-[13px] text-muted">Приватность</span>
+        <button
+          role="switch"
+          aria-checked={hideMe}
+          onClick={() => {
+            setHideMe(!hideMe)
+            toast(hideMe ? 'Вы снова видны в рейтинге' : 'Вы скрыты из рейтинга', 'info')
+          }}
+          className="group-box flex w-full items-center gap-3 p-4 text-left cursor-pointer"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-medium">Не показывать меня в рейтинге</span>
+            <span className="block text-[13px] leading-snug text-muted">Очки продолжают копиться, но другие участники не видят вас в таблице и на подиуме.</span>
+          </span>
+          <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors', hideMe ? 'bg-ok' : 'bg-fill-2')}>
+            <span className={cx('absolute top-[2px] size-[27px] rounded-full bg-white shadow transition-[left]', hideMe ? 'left-[22px]' : 'left-[2px]')} />
+          </span>
+        </button>
       </div>
     </Sheet>
   )
@@ -196,8 +216,8 @@ function useStageDark(route: Route) {
       raf = 0
       const w = document.querySelector<HTMLElement>('.st-wrap')
       if (!w) return setDark(false)
-      const p = -w.getBoundingClientRect().top / Math.max(1, w.offsetHeight - innerHeight)
-      setDark(p < 0.8)
+      // шапка тёмная, пока под ней тёмная сцена
+      setDark(w.getBoundingClientRect().bottom - innerHeight * 0.06 > 64)
     }
     const on = () => (raf ||= requestAnimationFrame(check))
     check()
@@ -231,58 +251,71 @@ function SetList({ open, onClose, onProfile, onTour }: { open: boolean; onClose:
   const drafts = jokes.filter((j) => j.status === 'draft').length
   const ready = jokes.filter((j) => j.status === 'ready').length
   const note: Partial<Record<Route, string>> = {
-    home: route === 'home' ? 'сейчас' : '',
+    home: '',
     ideas: `${ideas.length} в блокноте`,
-    doctor: `${drafts} ждут`,
+    doctor: `${drafts} в работе`,
     hall: `${ready} готовы`,
-    sets: `${sets.length} сета`,
-    library: `${jokes.length} шуток`,
-    community: `${posts.length} постов`,
+    sets: plural(sets.length, ['сет', 'сета', 'сетов']),
+    library: plural(jokes.length, ['шутка', 'шутки', 'шуток']),
+    community: plural(posts.length, ['пост', 'поста', 'постов']),
   }
-  const item = (id: Route, label: string, i: number) => (
-    <li key={id}>
-      <button
-        onClick={() => {
-          go(id)
-          onClose()
-        }}
-        aria-current={route === id ? 'page' : undefined}
-        className={cx(
-          'grid h-9 w-full grid-cols-[32px_1fr_auto] items-center rounded-[6px] px-1.5 text-left text-[17px] font-medium hover:bg-brand/8 cursor-pointer',
-          route === id && 'line-through decoration-brand decoration-2',
-        )}
-      >
-        <b className="tabular font-title text-[13px] text-brand">{String(i).padStart(2, '0')}</b>
-        {label}
-        <span className="text-[13px] font-normal text-muted no-underline">{note[id]}</span>
-      </button>
-    </li>
-  )
   let n = 0
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#050304]/55 p-4 backdrop-blur-sm fade-in" onMouseDown={onClose}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label="Сет-лист: разделы" className="paper" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-title text-[22px] font-bold">Сет-лист</h2>
-          <span className="text-[13px] text-muted">{PROFILE.name}</span>
+    <div className="sl-scrim fixed inset-0 z-50" onMouseDown={onClose}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label="Сет-лист: разделы" className="sl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 pt-5">
+          <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
+            <span className="sl-dot" aria-hidden />
+            Сет-лист на сегодня
+          </span>
+          <button onClick={onClose} className="rounded-full px-2 py-0.5 text-[13px] text-white/45 hover:bg-white/10 hover:text-white cursor-pointer" aria-label="Закрыть">
+            Esc
+          </button>
         </div>
         {GROUPS.map(([g, label]) => (
-          <div key={g}>
-            {label && <div className="mx-1.5 mb-0.5 mt-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{label}</div>}
-            <ol className={g === 'top' ? 'mt-3' : ''}>{NAV.filter((x) => x.group === g).map((x) => item(x.id, x.label, ++n))}</ol>
+          <div key={g} className="px-2.5">
+            {label && <div className="mx-2.5 mb-1 mt-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/35">{label}</div>}
+            <ol className={g === 'top' ? 'mt-3' : ''}>
+              {NAV.filter((x) => x.group === g).map((x) => {
+                const i = ++n
+                const on = route === x.id
+                return (
+                  <li key={x.id} className="sl-item" style={{ animationDelay: `${40 + i * 30}ms` }}>
+                    <button
+                      onClick={() => {
+                        go(x.id)
+                        onClose()
+                      }}
+                      aria-current={on ? 'page' : undefined}
+                      className={cx('group grid w-full grid-cols-[38px_1fr_auto] items-center rounded-[14px] px-2.5 py-2 text-left cursor-pointer transition-colors', on ? 'bg-white/[.08]' : 'hover:bg-white/[.06]')}
+                    >
+                      <b className={cx('tabular font-title text-[15px] font-bold', on ? 'text-brand' : 'text-white/30 group-hover:text-brand')}>{String(i).padStart(2, '0')}</b>
+                      <span className="text-[17px] font-semibold leading-tight text-white">{x.label}</span>
+                      {on ? (
+                        <span className="flex items-center gap-1.5 text-[13px] font-medium text-brand">
+                          <span className="sl-dot" aria-hidden />
+                          на сцене
+                        </span>
+                      ) : (
+                        <span className="text-[13px] text-white/40">{note[x.id]}</span>
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
           </div>
         ))}
-        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-dashed border-ink/15 pt-3 text-[13px]">
-          <button onClick={() => (go('settings'), onClose())} className="text-ink-2 hover:text-brand cursor-pointer">
-            Подключение ИИ · {settings.mode === 'llm' ? 'модель' : 'демо'}
-          </button>
-          <button onClick={() => (onClose(), onProfile())} className="text-ink-2 hover:text-brand cursor-pointer">
-            Профиль и роль
-          </button>
-          <button onClick={() => (onClose(), onTour())} className="text-ink-2 hover:text-brand cursor-pointer">
-            Демо-тур
-          </button>
-          <span className="ml-auto text-muted">Esc</span>
+        <div className="mt-4 flex flex-wrap gap-1.5 border-t border-white/10 px-5 pb-5 pt-4">
+          {[
+            [`Подключение ИИ · ${settings.mode === 'llm' ? 'модель' : 'демо'}`, () => (go('settings'), onClose())],
+            ['Профиль и роль', () => (onClose(), onProfile())],
+            ['Демо-тур', () => (onClose(), onTour())],
+          ].map(([t, fn]) => (
+            <button key={t as string} onClick={fn as () => void} className="rounded-full bg-white/[.08] px-3 py-1.5 text-[13px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer">
+              {t as string}
+            </button>
+          ))}
         </div>
       </div>
     </div>,

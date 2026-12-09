@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Check, Download, Heart, MessageCircle } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Ban, Check, Download, Heart, MessageCircle, Trash2 } from 'lucide-react'
 import { useStore } from '../store/store'
 import type { CommunityTab } from '../store/store'
-import { POINTS, POINTS_RULE, PRIZE, useRating } from '../store/rating'
+import { POINTS, POINTS_TABLE, PRIZE, useRating } from '../store/rating'
 import { analyzeJoke } from '../ai/engine'
-import { COMMUNITY, PROFILE, TOPICS } from '../config'
+import { COMMUNITY, PROFILE, TERMS, TOPICS } from '../config'
 import { ME, tips } from '../data/seed'
-import type { EventKind, Post, Topic } from '../types'
+import type { EventKind, GuildEvent, Member, Post, Topic } from '../types'
 import { Button, Field, PageTitle, Section, Segmented, Select, Sheet, ago, cx, fmtDate, fmtTime, inputCls, plural } from '../components/ui'
 
 export const EVENT_KIND: Record<EventKind, string> = {
@@ -25,8 +26,8 @@ const GLOSSARY = [
 ]
 
 const START = [
-  ['Напишите идею', 'Генератор идей даст заходы по теме или допишет панч к вашему сетапу.', 'ideas'],
-  ['Разберите шутку', 'Доктор шуток покажет структуру и где проседает панч.', 'doctor'],
+  ['Найдите идею', 'Генератор идей предложит подтемы по теме и напишет по ним шутки. Лучшие отправьте в бэклог шуток.', 'ideas'],
+  ['Отправьте шутку в Доктор шуток', 'Он покажет структуру и где проседает панч.', 'doctor'],
   ['Проверьте на зале', 'Симулятор покажет, где корпоративный зал может не понять.', 'hall'],
   ['Покажите гильдии', 'Опубликуйте шутку в ленте и попросите конкретный фидбек.', 'community'],
   ['Запишитесь на микрофон', 'Первый выход лучше делать с 2-3 проверенными шутками.', 'community'],
@@ -42,8 +43,9 @@ const initials = (n: string) =>
     .slice(0, 2)
 
 export function Community() {
-  const { posts, events, members, jokes, role, communityTab, openCommunity, go, addPost, toggleLike, addComment, toggleEvent, toggleAttendance, settings, toast, log } = useStore()
+  const { posts, events, members, jokes, role, communityTab, openCommunity, go, addPost, deletePost, restorePost, toggleLike, addComment, deleteComment, toggleEvent, toggleAttendance, togglePerformer, addToEvent, removeFromEvent, deleteEvent, restoreEvent, toggleBlock, hideMe, settings, toast, log } = useStore()
   const rating = useRating()
+  const publicRating = useRating(false)
   const tab = communityTab === 'members' && role !== 'admin' ? 'feed' : communityTab
   const setTab = (t: CommunityTab) => openCommunity(t)
   const [sort, setSort] = useState<'new' | 'top'>('new')
@@ -54,9 +56,19 @@ export function Community() {
   const [ask, setAsk] = useState('')
   const [mark, setMark] = useState<string>('')
 
-  const myReviews = posts.reduce((s, p) => s + p.comments.filter((c) => c.author === PROFILE.name).length, 0)
+  const isAdmin = role === 'admin'
+  const blockedNames = new Set(members.filter((m) => m.blocked).map((m) => m.name))
+  const meBlocked = members.find((m) => m.id === ME)?.blocked
+
+  const removePost = (p: Post) => {
+    const index = posts.findIndex((x) => x.id === p.id)
+    deletePost(p.id)
+    log('community', p.author === PROFILE.name ? `Удалили свою шутку «${p.title}» из ленты` : `Админ удалил шутку «${p.title}» из ленты`)
+    toast('Шутка удалена из ленты', 'info', { label: 'Вернуть', run: () => restorePost(p, index) })
+  }
 
   const publish = () => {
+    if (meBlocked) return toast('Админ гильдии ограничил вам публикации', 'error')
     if (!text.trim()) return toast('Добавьте текст шутки', 'error')
     addPost({ title: title || text.slice(0, 30), text, topic, ask: ask || 'Любой фидбек' })
     log('community', `Опубликовали шутку «${title || text.slice(0, 24)}» для обратной связи`)
@@ -77,13 +89,16 @@ export function Community() {
     ...(role === 'admin' ? ([['members', 'Участники']] as [CommunityTab, string][]) : []),
   ]
 
-  const feed = sort === 'top' ? [...posts].sort((a, b) => b.likes - a.likes) : posts
+  const WEEK = 7 * 24 * 3600 * 1000
+  const visible = posts.filter((p) => !blockedNames.has(p.author))
+  // «Лучшее за неделю»: шутки, опубликованные за последние 7 дней, по числу лайков
+  const feed = sort === 'top' ? visible.filter((p) => Date.now() - new Date(p.createdAt).getTime() < WEEK).sort((a, b) => b.likes - a.likes) : visible
   const tip = tips[new Date().getDate() % tips.length]
   const now = Date.now()
   const upcoming = events.filter((e) => new Date(e.date).getTime() >= now).sort((a, b) => a.date.localeCompare(b.date))
   const past = events.filter((e) => new Date(e.date).getTime() < now).sort((a, b) => b.date.localeCompare(a.date))
   const markEvent = events.find((e) => e.id === (mark || past[0]?.id))
-  const maxPoints = rating[0]?.points || 1
+  const maxPoints = publicRating[0]?.points || 1
 
   const exportCsv = () => {
     const head = 'Место;Участник;Должность;Уровень;Очки;Лайки;Разборы;Посещения;Выступления'
@@ -100,7 +115,7 @@ export function Community() {
     <div>
       <PageTitle
         title="Комьюнити"
-        subtitle={`${COMMUNITY.name}, ${COMMUNITY.members} участников. Модель помогает с черновиком, а проверяют шутку люди.`}
+        subtitle={`${COMMUNITY.name}, ${COMMUNITY.members} участников. Модель помогает написать шутку, а проверяют её люди.`}
         actions={<Button onClick={() => setComposer(true)}>Показать шутку</Button>}
       />
 
@@ -110,33 +125,32 @@ export function Community() {
 
       {tab === 'feed' && (
         <>
-          <Section title="Разбор за разбор" footer={myReviews >= 3 ? 'Ваша следующая шутка получит разбор первой.' : 'Разберите три чужие шутки, и вашу разберут первой. Каждый разбор ещё и 2 очка в рейтинг.'}>
-            <div className="flex items-center gap-3">
-              <div className="flex flex-1 gap-1.5">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className={cx('h-1.5 flex-1 rounded-full transition-colors', i < myReviews ? 'bg-ink' : 'bg-fill-2')} />
-                ))}
-              </div>
-              <span className="tabular text-[13px] text-muted">{Math.min(myReviews, 3)} из 3</span>
-            </div>
-          </Section>
 
           <div className="mb-3 flex items-center justify-between px-4">
             <h2 className="text-[13px] font-medium text-muted">Шутки на разбор</h2>
             <Segmented
               options={[
                 ['new', 'Новое'],
-                ['top', 'Лучшее'],
+                ['top', 'Лучшее за неделю'],
               ]}
               value={sort}
               onChange={setSort}
             />
           </div>
           <div className="space-y-3">
+            {feed.length === 0 && <p className="px-4 py-6 text-center text-[15px] text-muted">За неделю новых шуток в ленте не было.</p>}
             {feed.map((p) => (
               <PostCard
                 key={p.id}
                 post={p}
+                canDelete={isAdmin || p.author === PROFILE.name}
+                canDeleteComment={(c) => isAdmin || c.author === PROFILE.name}
+                blocked={!!meBlocked}
+                onDelete={() => removePost(p)}
+                onDeleteComment={(cid) => {
+                  deleteComment(p.id, cid)
+                  toast('Комментарий удалён', 'info')
+                }}
                 onLike={() => toggleLike(p.id)}
                 onComment={(t) => addComment(p.id, t)}
                 aiReview={async () => {
@@ -151,10 +165,10 @@ export function Community() {
 
       {tab === 'events' && (
         <>
-          <Section title="Скоро" footer="Занятия курса идут раз в неделю. На открытый микрофон и концерт нужна запись: слотов для выступления ограниченное число." flush>
+          <Section title="Скоро" footer={`Запись значит, что вы придёте. После мероприятия админ гильдии отмечает, кто был (+${POINTS.visit} очка) и кто выступал (+${POINTS.performance} очков). Выступить можно на открытом микрофоне и концерте: скажите ведущему.`} flush>
             <div className="hairline">
               {upcoming.map((m) => {
-                const full = m.slots > 0 && m.taken >= m.slots && !m.joined
+                const going = m.going.includes(ME)
                 const d = new Date(m.date)
                 return (
                   <div key={m.id} className="flex items-center gap-3 px-4 py-3">
@@ -168,39 +182,44 @@ export function Community() {
                       <div className="text-[13px] leading-snug text-muted">
                         {fmtDate(m.date).split(',')[0]}, {fmtTime(m.date)} · {m.place}
                       </div>
-                      {m.slots > 0 && (
-                        <div className="tabular text-[13px] text-muted">
-                          Слотов на сцене свободно {Math.max(0, m.slots - m.taken)} из {m.slots}
-                        </div>
-                      )}
+                      <div className="tabular text-[13px] text-muted">
+                        Идут {m.going.length}
+                        {m.slots > 0 && ` · на сцене ${m.slots} слотов`}
+                      </div>
                     </div>
                     <Button
                       size="sm"
-                      variant={m.joined ? 'secondary' : 'primary'}
-                      disabled={full}
+                      variant={going ? 'secondary' : 'primary'}
                       onClick={() => {
                         toggleEvent(m.id)
-                        toast(m.joined ? 'Запись отменена' : m.slots ? 'Вы записаны, слот на 5 минут' : 'Вы записаны', m.joined ? 'info' : 'ok')
+                        toast(going ? 'Запись отменена' : 'Вы записаны. Посещение отметит админ гильдии', going ? 'info' : 'ok')
                       }}
                     >
-                      {full ? 'Мест нет' : m.joined ? 'Вы идёте' : m.slots ? 'Выступить' : 'Пойду'}
+                      {going ? 'Вы идёте ✓' : 'Пойду'}
                     </Button>
                   </div>
                 )
               })}
             </div>
           </Section>
-          <Section title="Прошедшие" footer="Посещения отмечает админ гильдии, за каждое 3 очка в рейтинг." flush>
+          <Section title="Прошедшие" footer="Посещения и выступления отмечает админ гильдии. Если вас забыли отметить, напишите ему." flush>
             <div className="hairline">
               {past.map((m) => (
                 <div key={m.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-[15px] leading-snug">{m.title}</div>
                     <div className="text-[13px] text-muted">
-                      {fmtDate(m.date)} · {plural(m.attendees.length, ['участник', 'участника', 'участников'])}
+                      {fmtDate(m.date)} · были {m.attendees.length}
+                      {m.performers.length > 0 && ` · выступали ${m.performers.length}`}
                     </div>
                   </div>
-                  {m.attendees.includes(ME) && <span className="text-[13px] text-ok">Вы были</span>}
+                  {m.performers.includes(ME) ? (
+                    <span className="text-[13px] text-ok">Вы выступали</span>
+                  ) : m.attendees.includes(ME) ? (
+                    <span className="text-[13px] text-ok">Вы были</span>
+                  ) : m.going.includes(ME) ? (
+                    <span className="text-[13px] text-muted">Не отмечены</span>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -210,9 +229,26 @@ export function Community() {
 
       {tab === 'rating' && (
         <>
-          <Section title={`Рейтинг за ${new Date().toLocaleDateString('ru-RU', { month: 'long' })}`} footer={`${POINTS_RULE}. ${PRIZE}.`} flush>
+          <Section title="Как считается рейтинг" footer={`Очки копятся с 1-го числа месяца и обнуляются в начале следующего. ${PRIZE}.`} flush>
             <div className="hairline">
-              {rating.map((r) => (
+              {POINTS_TABLE.map(([t, d, n]) => (
+                <div key={t} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-medium">{t}</div>
+                    <div className="text-[13px] leading-snug text-muted">{d}</div>
+                  </div>
+                  <span className="tabular shrink-0 text-[17px] font-semibold">+{plural(n, ['очко', 'очка', 'очков'])}</span>
+                </div>
+              ))}
+            </div>
+          </Section>
+          <Section
+            title={`Рейтинг за ${new Date().toLocaleDateString('ru-RU', { month: 'long' })}`}
+            footer={hideMe ? 'Вы скрыты из рейтинга: другие участники вас не видят. Включить показ можно в профиле.' : 'Скрыть себя из рейтинга можно в профиле.'}
+            flush
+          >
+            <div className="hairline">
+              {publicRating.map((r) => (
                 <div key={r.member.id} className={cx('flex items-center gap-3 px-4 py-3', r.member.id === ME && 'bg-brand-tint/60')}>
                   <span className={cx('tabular w-6 shrink-0 text-center font-title text-[17px] font-bold', r.place === 1 ? 'text-brand' : 'text-muted')}>{r.place}</span>
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold text-ink-2" aria-hidden>
@@ -269,6 +305,16 @@ export function Community() {
               ))}
             </div>
           </Section>
+          <Section title="Словарь платформы" footer="Эти слова значат одно и то же на всех экранах STANDUP LAB." flush>
+            <dl className="hairline">
+              {TERMS.map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 px-4 py-3 sm:grid-cols-[150px_minmax(0,1fr)]">
+                  <dt className="text-[15px] font-medium">{k}</dt>
+                  <dd className="text-[14px] leading-snug text-muted">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </Section>
           <Section title="Словарь комика" flush>
             <dl className="hairline">
               {GLOSSARY.map(([k, v]) => (
@@ -284,6 +330,42 @@ export function Community() {
 
       {tab === 'members' && role === 'admin' && (
         <>
+          <Section
+            title="Модерация"
+            footer="Заблокированный участник не может публиковать шутки и комментировать, его шутки скрыты из ленты. Удалить шутку или комментарий из ленты можно прямо в ленте: у админа там есть кнопка удаления."
+            flush
+          >
+            <div className="hairline">
+              {members
+                .filter((m) => !m.admin && m.id !== ME)
+                .map((m) => (
+                  <div key={m.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px]">
+                        {m.name}
+                        {m.id === ME && <span className="text-muted"> · вы</span>}
+                      </span>
+                      <span className={cx('block truncate text-[13px]', m.blocked ? 'text-brand' : 'text-muted')}>
+                        {m.blocked ? 'Доступ к ленте закрыт' : `${plural(posts.filter((p) => p.author === m.name).length, ['шутка', 'шутки', 'шуток'])} в ленте`}
+                      </span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant={m.blocked ? 'secondary' : 'plain'}
+                      icon={m.blocked ? undefined : <Ban className="size-4" />}
+                      onClick={() => {
+                        toggleBlock(m.id)
+                        log('community', m.blocked ? `Админ разблокировал: ${m.name}` : `Админ заблокировал: ${m.name}`)
+                        toast(m.blocked ? `${m.name}: блокировка снята` : `${m.name}: доступ к ленте закрыт`, 'info')
+                      }}
+                    >
+                      {m.blocked ? 'Разблокировать' : 'Заблокировать'}
+                    </Button>
+                  </div>
+                ))}
+            </div>
+          </Section>
+
           <Section title="Итоги месяца" footer="Таблицу можно выгрузить для отчёта гильдии или для вручения подарка.">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -304,58 +386,65 @@ export function Community() {
             </div>
           </Section>
 
-          <Section
-            title="Отметить посещение"
-            aside={
-              <select value={markEvent?.id ?? ''} onChange={(e) => setMark(e.target.value)} aria-label="Мероприятие" className="max-w-[60%] cursor-pointer truncate bg-transparent text-right text-[13px] text-brand outline-none">
-                {events
-                  .slice()
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {new Date(e.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}, {e.title}
-                    </option>
-                  ))}
-              </select>
-            }
-            footer={markEvent ? `Отмечено ${markEvent.attendees.length} из ${members.length}. Очки за посещение начисляются сразу после прошедшего мероприятия.` : undefined}
-            flush
-          >
+          <Section title="Посещения по мероприятиям" footer="Нажмите на мероприятие, чтобы открыть список и поправить отметки." flush>
             <div className="hairline">
-              {members.map((m) => {
-                const on = !!markEvent?.attendees.includes(m.id)
-                const s = rating.find((r) => r.member.id === m.id)!
-                return (
-                  <button
-                    key={m.id}
-                    onClick={() => markEvent && toggleAttendance(markEvent.id, m.id)}
-                    role="checkbox"
-                    aria-checked={on}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill/40 cursor-pointer first:rounded-t-[14px] last:rounded-b-[14px]"
-                  >
-                    <span className={cx('grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors', on ? 'border-ink bg-ink text-white' : 'border-line')}>
-                      {on && <Check className="size-3.5" strokeWidth={3} />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px]">
-                        {m.name}
-                        {m.admin && <span className="text-muted"> · админ</span>}
+              {[...events]
+                .sort((x, y) => y.date.localeCompare(x.date))
+                .map((e) => {
+                  const isPast = new Date(e.date).getTime() < now
+                  const on = markEvent?.id === e.id
+                  return (
+                    <button
+                      key={e.id}
+                      onClick={() => setMark(e.id)}
+                      aria-pressed={on}
+                      className={cx('flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer first:rounded-t-[14px] last:rounded-b-[14px]', on ? 'bg-brand-tint/60' : 'hover:bg-fill/40')}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium">{e.title}</span>
+                        <span className="block text-[13px] text-muted">
+                          {fmtDate(e.date)} · {isPast ? 'прошло' : 'скоро'}
+                        </span>
                       </span>
-                      <span className="block truncate text-[13px] text-muted">
-                        {m.job} · {m.level}
+                      <span className="tabular shrink-0 text-right text-[13px] text-muted">
+                        записались {e.going.length}
+                        {isPast && (
+                          <>
+                            <br />
+                            были {e.attendees.length} · выст. {e.performers.length}
+                          </>
+                        )}
                       </span>
-                    </span>
-                    <span className="hidden text-right text-[13px] text-muted sm:block">
-                      {s.visits} посещ. · {s.comments} разб.
-                    </span>
-                    <span className="tabular w-10 shrink-0 text-right text-[15px] font-semibold">{s.points}</span>
-                  </button>
-                )
-              })}
+                    </button>
+                  )
+                })}
             </div>
           </Section>
+
+          {markEvent && (
+            <Roster
+              event={markEvent}
+              members={members}
+              onAttend={(id) => toggleAttendance(markEvent.id, id)}
+              onPerform={(id) => togglePerformer(markEvent.id, id)}
+              onAdd={(id) => addToEvent(markEvent.id, id)}
+              onRemove={(id) => {
+                const before = markEvent
+                const name = members.find((m) => m.id === id)?.name
+                removeFromEvent(markEvent.id, id)
+                toast(`${name}: убрано из списка`, 'info', { label: 'Вернуть', run: () => restoreEvent(before) })
+              }}
+              onDelete={() => {
+                const before = markEvent
+                deleteEvent(markEvent.id)
+                setMark('')
+                log('community', `Админ удалил мероприятие «${before.title}»`)
+                toast('Мероприятие удалено', 'info', { label: 'Вернуть', run: () => restoreEvent(before) })
+              }}
+            />
+          )}
           <p className="-mt-4 mb-8 px-4 text-[13px] text-muted">
-            Очки: лайк {POINTS.like}, разбор {POINTS.comment}, посещение {POINTS.visit}, выступление {POINTS.performance}.
+            Очки: лайк {POINTS.like}, разбор {POINTS.comment}, посещение {POINTS.visit}, выступление {POINTS.performance}. Считаются только по прошедшим мероприятиям.
           </p>
         </>
       )}
@@ -414,7 +503,19 @@ export function Community() {
   )
 }
 
-function PostCard({ post, onLike, onComment, aiReview }: { post: Post; onLike: () => void; onComment: (t: string) => void; aiReview: () => Promise<void> }) {
+interface PostCardProps {
+  post: Post
+  canDelete: boolean
+  canDeleteComment: (c: Post['comments'][number]) => boolean
+  blocked: boolean
+  onDelete: () => void
+  onDeleteComment: (id: string) => void
+  onLike: () => void
+  onComment: (t: string) => void
+  aiReview: () => Promise<void>
+}
+
+function PostCard({ post, canDelete, canDeleteComment, blocked, onDelete, onDeleteComment, onLike, onComment, aiReview }: PostCardProps) {
   const [val, setVal] = useState('')
   const [show, setShow] = useState(post.comments.length <= 2)
   const [busy, setBusy] = useState(false)
@@ -436,6 +537,11 @@ function PostCard({ post, onLike, onComment, aiReview }: { post: Post; onLike: (
             {post.role} · {ago(post.createdAt)}
           </div>
         </div>
+        {canDelete && (
+          <button onClick={onDelete} className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fill hover:text-brand cursor-pointer" aria-label="Удалить шутку из ленты" title="Удалить из ленты">
+            <Trash2 className="size-4" />
+          </button>
+        )}
       </div>
       <h3 className="mt-3 text-[16px] font-semibold">{post.title}</h3>
       <p className="mt-1 text-[16px] leading-relaxed">{post.text}</p>
@@ -466,7 +572,7 @@ function PostCard({ post, onLike, onComment, aiReview }: { post: Post; onLike: (
               setShow(true)
             }}
           >
-            {busy ? 'Разбираю…' : 'Быстрый разбор'}
+            {busy ? 'Разбираю…' : 'Быстрый разбор моделью'}
           </Button>
         )}
       </div>
@@ -478,10 +584,18 @@ function PostCard({ post, onLike, onComment, aiReview }: { post: Post; onLike: (
                 <span className="font-medium">{isAI(c.author) ? AI_AUTHOR : c.author}</span>
                 {isAI(c.author) && <span className="text-faint">модель</span>}
                 <span className="text-faint">{ago(c.createdAt)}</span>
+                {canDeleteComment(c) && (
+                  <button onClick={() => onDeleteComment(c.id)} className="ml-auto text-[13px] text-muted hover:text-brand cursor-pointer">
+                    Удалить
+                  </button>
+                )}
               </div>
               <p className="mt-0.5 text-[15px] leading-snug">{c.text}</p>
             </div>
           ))}
+          {blocked ? (
+            <p className="text-[13px] text-muted">Админ гильдии ограничил вам комментарии.</p>
+          ) : (
           <form
             className="flex gap-2"
             onSubmit={(e) => {
@@ -496,8 +610,118 @@ function PostCard({ post, onLike, onComment, aiReview }: { post: Post; onLike: (
               Ответить
             </Button>
           </form>
+          )}
         </div>
       )}
     </article>
+  )
+}
+
+// Список мероприятия для админа: кто записался, кто был, кто выступал. Можно поправить и убрать
+function Roster({
+  event,
+  members,
+  onAttend,
+  onPerform,
+  onAdd,
+  onRemove,
+  onDelete,
+}: {
+  event: GuildEvent
+  members: Member[]
+  onAttend: (id: string) => void
+  onPerform: (id: string) => void
+  onAdd: (id: string) => void
+  onRemove: (id: string) => void
+  onDelete: () => void
+}) {
+  const isPast = new Date(event.date).getTime() < Date.now()
+  const inList = members.filter((m) => event.going.includes(m.id) || event.attendees.includes(m.id) || event.performers.includes(m.id))
+  const rest = members.filter((m) => !inList.includes(m))
+  const stage = event.kind !== 'class' || event.slots > 0
+  return (
+    <Section
+      title={event.title}
+      aside={
+        <button onClick={onDelete} className="text-[13px] text-muted hover:text-brand cursor-pointer">
+          Удалить мероприятие
+        </button>
+      }
+      footer={
+        isPast
+          ? `Записались ${event.going.length}, были ${event.attendees.length}, выступали ${event.performers.length}. «Выступал» сразу ставит и «Был». Очки пересчитываются сразу.`
+          : 'Мероприятие ещё не прошло: видно, кто записался. Отметить «Был» и «Выступал» можно после даты.'
+      }
+      flush
+    >
+      <div className="hairline">
+        {inList.length === 0 && <p className="px-4 py-4 text-[15px] text-muted">Пока никто не записался.</p>}
+        {inList.map((m) => {
+          const was = event.attendees.includes(m.id)
+          const perf = event.performers.includes(m.id)
+          return (
+            <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">
+                  {m.name}
+                  {m.id === ME && <span className="text-muted"> · вы</span>}
+                </span>
+                <span className="block text-[13px] text-muted">
+                  {event.going.includes(m.id) ? 'по записи' : 'добавил админ'}
+                  {isPast && !was && ' · нет отметки'}
+                </span>
+              </span>
+              {isPast && (
+                <>
+                  <Chip on={was} onClick={() => onAttend(m.id)}>
+                    Был
+                  </Chip>
+                  {stage && (
+                    <Chip on={perf} onClick={() => onPerform(m.id)}>
+                      Выступал
+                    </Chip>
+                  )}
+                </>
+              )}
+              <button onClick={() => onRemove(m.id)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fill hover:text-brand cursor-pointer" aria-label={`Убрать ${m.name} из списка`} title="Убрать из списка">
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          )
+        })}
+        {rest.length > 0 && (
+          <div className="flex items-center gap-3 px-4 py-3">
+            <span className="flex-1 text-[13px] text-muted">{isPast ? 'Был, но не записывался:' : 'Записать участника:'}</span>
+            <select
+              value=""
+              onChange={(e) => e.target.value && onAdd(e.target.value)}
+              aria-label="Добавить участника"
+              className="max-w-[60%] cursor-pointer truncate bg-transparent text-right text-[14px] font-medium text-brand outline-none"
+            >
+              <option value="">Добавить участника</option>
+              {rest.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      role="checkbox"
+      aria-checked={on}
+      className={cx('flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors cursor-pointer', on ? 'bg-ink text-white' : 'bg-fill text-ink-2 hover:bg-fill-2')}
+    >
+      {on && <Check className="size-3.5" strokeWidth={3} />}
+      {children}
+    </button>
   )
 }

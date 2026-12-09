@@ -5,10 +5,11 @@
 // подменяется демо-значением, длина входа ограничена, личные данные вырезаются до отправки.
 // Ключ хранится только в localStorage браузера и никогда не попадает в репозиторий.
 // В рабочей версии адрес API указывает на свой сервер, который сам добавляет ключ.
-import type { AISettings, Audience, ComedySet, Completion, HallResult, HumorStyle, IdeaDraft, Joke, JokeAnalysis, SetAdvice, Topic } from '../types'
+import type { AISettings, Audience, ComedySet, Completion, HallResult, HumorStyle, IdeaDraft, Joke, JokeAnalysis, JokeDraft, SetAdvice, Topic } from '../types'
 import * as demo from './demo'
 import * as P from './prompts'
 import { stageSeconds, words } from './text'
+import { TOPICS } from '../config'
 
 export interface AIResult<T> {
   data: T
@@ -77,6 +78,19 @@ const num = (v: unknown, fb: number) => {
   return Number.isFinite(n) ? Math.max(1, Math.min(10, Math.round(n))) : fb
 }
 const arr = <T,>(v: unknown, fb: T[]): T[] => (Array.isArray(v) && v.length ? (v as T[]) : fb)
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+// Список строк: берём только непустые строки, иначе демо-значение
+const strs = (v: unknown, fb: string[]) => {
+  const ok = Array.isArray(v) ? v.map(str).filter(Boolean) : []
+  return ok.length ? ok : fb
+}
+// Модель ответила, но в ответе нет нужных полей: честно показываем демо-ответ с причиной
+class BadAnswer extends Error {
+  constructor() {
+    super('Модель вернула ответ не по схеме, показан демо-ответ')
+  }
+}
+const uniq = <T,>(list: T[], key: (x: T) => string) => list.filter((x, i) => list.findIndex((y) => key(y) === key(x)) === i)
 
 // ---------- Доктор шуток ----------
 export async function analyzeJoke(s: AISettings, text: string, topic: Topic, style: HumorStyle) {
@@ -92,13 +106,18 @@ export async function analyzeJoke(s: AISettings, text: string, topic: Topic, sty
         surprise: num(r.scores?.surprise, f.scores.surprise),
         clarity: num(r.scores?.clarity, f.scores.clarity),
       },
-      verdict: r.verdict || f.verdict,
-      weaknesses: arr(r.weaknesses, f.weaknesses),
-      recommendations: arr(r.recommendations, f.recommendations),
-      punchlines: arr(r.punchlines, f.punchlines).slice(0, 3),
-      tags: arr(r.tags, f.tags),
+      verdict: str(r.verdict) || f.verdict,
+      weaknesses: strs(r.weaknesses, f.weaknesses),
+      recommendations: strs(r.recommendations, f.recommendations),
+      punchlines: (() => {
+        const ok = (Array.isArray(r.punchlines) ? r.punchlines : [])
+          .map((x: unknown) => (typeof x === 'string' ? { text: x, why: '' } : { text: str((x as { text?: unknown })?.text), why: str((x as { why?: unknown })?.why) }))
+          .filter((x) => x.text)
+        return ok.length ? ok.slice(0, 3) : f.punchlines
+      })(),
+      tags: strs(r.tags, f.tags),
       bayan: { ...f.bayan, ...(r.bayan ?? {}) },
-      improved: r.improved || f.improved,
+      improved: str(r.improved) || f.improved,
       wordCount: words(text).length,
       seconds: stageSeconds(text),
     }
@@ -106,29 +125,44 @@ export async function analyzeJoke(s: AISettings, text: string, topic: Topic, sty
 }
 
 // ---------- Генератор идей ----------
-export async function generateIdeas(s: AISettings, topic: Topic, count: number, style: HumorStyle, absurdity: number) {
-  const fb = () => demo.generateIdeas(topic, count, style, absurdity)
+// Идеи по теме: подтемы, о которых можно писать шутки. theme — своя тема для «Свободной темы»
+export async function generateIdeas(s: AISettings, topic: Topic, count: number, style: HumorStyle, absurdity: number, theme = '') {
+  const fb = () => demo.generateIdeas(topic, count, style, absurdity, theme)
+  const label = topic === 'free' && theme.trim() ? P.q(prep(theme.trim(), 120)) : `«${TOPICS[topic]}»`
   return run<IdeaDraft[]>(s, fb, async () => {
-    const r = await chatJSON<{ ideas: IdeaDraft[] }>(s, P.ideasPrompt(topic, count, style, absurdity), 1)
-    return arr(r.ideas, fb()).slice(0, count)
+    const r = await chatJSON<{ ideas?: unknown }>(s, P.ideasPrompt(label, count, style, absurdity), 1)
+    const ok = (Array.isArray(r.ideas) ? r.ideas : [])
+      .map((x: unknown) => (typeof x === 'string' ? { text: x.trim(), angle: '' } : { text: str((x as IdeaDraft)?.text), angle: str((x as IdeaDraft)?.angle) }))
+      .filter((x) => x.text && x.text.length <= 120)
+    if (!ok.length) throw new BadAnswer()
+    return uniq(ok, (x) => x.text.toLowerCase()).slice(0, count)
   }, 1200)
 }
 
-export async function ideaToJoke(s: AISettings, idea: string, topic: Topic) {
-  const fb = () => demo.ideaToJoke(idea, topic)
-  return run(s, fb, async () => {
-    const r = await chatJSON<{ title: string; text: string }>(s, P.ideaToJokePrompt(prep(idea), topic))
-    return { title: r.title || fb().title, text: r.text || fb().text }
-  }, 900)
+// Шутки по идее (подтеме)
+export async function generateJokes(s: AISettings, topic: Topic, idea: string, style: HumorStyle, count = 3, theme = '') {
+  const fb = () => demo.generateJokes(topic, idea, count)
+  const label = topic === 'free' && theme.trim() ? P.q(prep(theme.trim(), 120)) : `«${TOPICS[topic]}»`
+  return run<JokeDraft[]>(s, fb, async () => {
+    const r = await chatJSON<{ jokes?: unknown }>(s, P.jokesPrompt(label, prep(idea, 300), style, count), 0.95)
+    const ok = (Array.isArray(r.jokes) ? r.jokes : [])
+      .map((x: unknown) => (typeof x === 'string' ? { title: '', text: x.trim() } : { title: str((x as JokeDraft)?.title), text: str((x as JokeDraft)?.text) }))
+      .filter((j) => j.text.length > 10)
+    if (!ok.length) throw new BadAnswer()
+    return uniq(ok, (j) => j.text).slice(0, count).map((j) => ({ title: j.title || idea.trim().slice(0, 40), text: j.text }))
+  }, 1100)
 }
 
 // Соавтор: дописать панч к сетапу или сетап к панчу
 export async function completeJoke(s: AISettings, mode: 'punch' | 'setup', input: string, topic: Topic, style: HumorStyle) {
   const fb = () => demo.completeJoke(mode, input, topic)
   return run<Completion[]>(s, fb, async () => {
-    const r = await chatJSON<{ variants: Completion[] }>(s, P.completePrompt(mode, prep(input), topic, style), 0.95)
-    const ok = arr<Completion>(r.variants, []).filter((v) => v && typeof v.text === 'string' && v.text.length > 5)
-    return ok.length ? ok.slice(0, 3).map((v) => ({ text: v.text, part: v.part || '', why: v.why || '' })) : fb()
+    const r = await chatJSON<{ variants?: unknown }>(s, P.completePrompt(mode, prep(input), topic, style), 0.95)
+    const ok = (Array.isArray(r.variants) ? r.variants : [])
+      .map((x: unknown) => ({ text: str((x as Completion)?.text), part: str((x as Completion)?.part), why: str((x as Completion)?.why) }))
+      .filter((v) => v.text.length > 5)
+    if (!ok.length) throw new BadAnswer()
+    return uniq(ok, (v) => v.text).slice(0, 3)
   }, 1000)
 }
 
@@ -141,13 +175,20 @@ export async function simulateHall(s: AISettings, text: string, audience: Audien
     const f = fb()
     return {
       clarity: num(r.clarity, f.clarity),
-      reactions: r.reactions && typeof r.reactions.strong === 'number' ? r.reactions : f.reactions,
-      problems: arr(r.problems, f.problems),
+      reactions:
+        r.reactions && (['strong', 'smile', 'neutral', 'miss'] as const).every((k) => typeof r.reactions![k] === 'number') ? r.reactions : f.reactions,
+      problems: strs(r.problems, f.problems),
       attentionRisk: (['низкий', 'средний', 'высокий'] as const).includes(r.attentionRisk as never) ? r.attentionRisk! : f.attentionRisk,
-      format: r.format || f.format,
-      verdict: r.verdict || f.verdict,
-      timeline: arr(r.timeline, f.timeline),
-      panel: arr<HallResult['panel'][number]>(r.panel, f.panel).filter((x) => x && x.text).slice(0, 3),
+      format: str(r.format) || f.format,
+      verdict: str(r.verdict) || f.verdict,
+      timeline: (() => {
+        const ok = arr<HallResult['timeline'][number]>(r.timeline, []).filter((x) => x && str(x.phrase) && ['strong', 'smile', 'neutral', 'miss'].includes(x.reaction))
+        return ok.length ? ok : f.timeline
+      })(),
+      panel: (() => {
+        const ok = arr<HallResult['panel'][number]>(r.panel, []).filter((x) => x && str(x.text) && str(x.name))
+        return ok.length ? ok.slice(0, 3) : f.panel
+      })(),
     }
   }, 1600)
 }

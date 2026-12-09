@@ -3,7 +3,7 @@
 import { AUDIENCES, STYLES, TOPICS } from '../config'
 import type { Audience, ComedySet, HumorStyle, Joke, Topic } from '../types'
 
-export const PROMPT_VERSION = '2026-12-06'
+export const PROMPT_VERSION = '2026-12-08'
 
 // Предел длины текста, который уходит в модель: одна шутка до 1500 символов,
 // сет целиком до 6000. Длиннее режем, чтобы не тратить токены и не раздувать контекст.
@@ -28,7 +28,7 @@ export const SYSTEM = `Ты стендап-редактор и автор с 15 
 
 Формат: строго JSON по схеме из запроса, без текста вокруг.`
 
-const q = (t: string) => `"""${t}"""`
+export const q = (t: string) => `"""${t}"""`
 
 export const analyzePrompt = (text: string, topic: Topic, style: HumorStyle) => `Разбери шутку. Тема: ${TOPICS[topic]}. Стиль: ${STYLES[style]}.
 Шутка: ${q(text)}
@@ -46,14 +46,17 @@ export const analyzePrompt = (text: string, topic: Topic, style: HumorStyle) => 
  "improved": "минимально отредактированная версия в авторском стиле"
 }`
 
-export const ideasPrompt = (topic: Topic, count: number, style: HumorStyle, absurdity: number) => `Придумай ${count} свежих наблюдений или заходов для стендапа.
-Тема: ${TOPICS[topic]}. Стиль: ${STYLES[style]}. Степень абсурда: ${absurdity} из 5.
-Без тёщ, понедельников и «мужчины против женщин». Каждое наблюдение в одно-два предложения, из него должна вырастать шутка.
-JSON: {"ideas": [{"text": "наблюдение", "angle": "комедийный заход в 3-6 словах"}]}`
+// Идея = подтема внутри темы. Шутки здесь не пишем, только о чём их писать
+// theme приходит уже в кавычках: «IT» для готовой темы, """...""" для своей темы пользователя
+export const ideasPrompt = (theme: string, count: number, style: HumorStyle, absurdity: number) => `Предложи ${count} идей для стендапа внутри темы ${theme}.
+Идея — это подтема: конкретная ситуация, явление или тип людей, о котором можно написать несколько шуток. 2-6 слов, например «Релиз в пятницу» или «Семейный чат».
+Шутки не пиши. Стиль, под который подбирать подтемы: ${STYLES[style]}. Степень абсурда: ${absurdity} из 5.
+Без тёщ, понедельников и «мужчины против женщин».
+JSON: {"ideas": [{"text": "подтема", "angle": "с какой стороны зайти, 3-8 слов"}]}`
 
-export const ideaToJokePrompt = (idea: string, topic: Topic) => `Преврати наблюдение в стендап-шутку: сетап, панч и при желании одна добивка, 25-50 слов. Тема: ${TOPICS[topic]}.
-Наблюдение: ${q(idea)}
-JSON: {"title": "название в 2-4 слова", "text": "текст шутки"}`
+export const jokesPrompt = (theme: string, idea: string, style: HumorStyle, count: number) => `Напиши разные стендап-шутки, всего ${count}, по идее (подтеме) ${q(idea)} внутри темы ${theme}. Стиль: ${STYLES[style]}.
+Каждая шутка: сетап и панч, при желании одна добивка, 20-50 слов. Смешное слово ставь последним. Шутки должны отличаться приёмом.
+JSON: {"jokes": [{"title": "название в 2-4 слова", "text": "текст шутки"}]}`
 
 export const completePrompt = (mode: 'punch' | 'setup', input: string, topic: Topic, style: HumorStyle) =>
   mode === 'punch'

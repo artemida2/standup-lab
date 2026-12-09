@@ -106,7 +106,7 @@ export function JokeDoctor() {
     } else {
       const j = addJoke({ text: draft, topic: resolvedTopic(draft), style, status: 'draft' })
       setLinkedId(j.id)
-      toast('Шутка сохранена в библиотеку')
+      toast('Шутка в Библиотеке, статус «В работе»')
     }
     setText(draft)
   }
@@ -114,7 +114,7 @@ export function JokeDoctor() {
   const toLibrary = () => {
     const j = addJoke({ text: analyzed, topic: resolvedTopic(analyzed), style, status: 'draft' })
     setLinkedId(j.id)
-    toast('Шутка в библиотеке')
+    toast('Шутка в Библиотеке, статус «В работе»')
   }
 
   const copyResult = async () => {
@@ -268,9 +268,9 @@ export function JokeDoctor() {
                   <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} className={cx(inputCls, 'resize-y leading-relaxed')} />
                 </Field>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button onClick={saveVersion}>{isLinked ? 'Сохранить версию' : 'Сохранить в библиотеку'}</Button>
+                  <Button onClick={saveVersion}>{isLinked ? 'Сохранить версию' : 'В Библиотеку · в работу'}</Button>
                   <Button variant="secondary" onClick={() => sendTo('hall', draft)}>
-                    Проверить в зале
+                    В Симулятор зала
                   </Button>
                   <Button
                     variant="plain"
@@ -349,7 +349,7 @@ export function JokeDoctor() {
           </Section>
 
           <div className="flex flex-wrap gap-2 px-1">
-            {!isLinked && <Button variant="tinted" onClick={toLibrary}>В библиотеку</Button>}
+            {!isLinked && <Button variant="tinted" onClick={toLibrary}>В Библиотеку · в работу</Button>}
             <Button variant="tinted" onClick={copyResult}>
               Скопировать разбор
             </Button>

@@ -183,7 +183,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 // ---------- Статус ----------
 export const STATUS_COLOR: Record<JokeStatus, string> = {
-  idea: '#969fa8',
+  backlog: '#969fa8',
   draft: '#b16c19',
   ready: '#0070e5',
   tested: '#008f2f',

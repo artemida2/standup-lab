@@ -15,7 +15,7 @@ const DURATIONS: [string, string][] = [
   ['10', '10 мин'],
   ['15', '15 мин'],
 ]
-const RANK = ['tested', 'ready', 'draft', 'idea']
+const RANK = ['tested', 'ready', 'draft', 'backlog']
 
 const blank = (): ComedySet => ({ id: uid(), title: 'Новое выступление', duration: 5, topic: '', audience: 'openmic', items: [], createdAt: new Date().toISOString() })
 
@@ -142,7 +142,7 @@ export function SetBuilder() {
               >
                 <div className="text-[14px] font-medium">{shown.title}</div>
                 <div className={cx('text-[13px]', active ? 'text-white/60' : 'text-muted')}>
-                  {shown.duration} мин · {plural(shown.items.length, ['шутка', 'шутки', 'шуток'])}{!sets.some((x) => x.id === s.id) && ' · черновик'}
+                  {shown.duration} мин · {plural(shown.items.length, ['шутка', 'шутки', 'шуток'])}{!sets.some((x) => x.id === s.id) && ' · не сохранён'}
                 </div>
               </button>
             )

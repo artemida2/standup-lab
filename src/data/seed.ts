@@ -114,7 +114,7 @@ export const seedJokes: Joke[] = [
     text: 'Отпуск в IT — это когда ты не на работе, но телефон об этом не знает.',
     topic: 'work',
     style: 'observe',
-    status: 'idea',
+    status: 'backlog',
     version: 1,
     rating: 2,
     createdAt: d(2),
@@ -136,11 +136,11 @@ export const seedJokes: Joke[] = [
 ]
 
 export const seedIdeas: Idea[] = [
-  { id: 'i1', text: 'Курсы «войти в IT» обещают выход из бедности, но ни один не обещает выход из IT', angle: 'Перевернуть рекламное обещание', topic: 'it', createdAt: d(3) },
-  { id: 'i2', text: 'Голосовое на четыре минуты — это подкаст, на который ты не подписывался', angle: 'Сравнение с медиаформатом', topic: 'daily', createdAt: d(4) },
-  { id: 'i3', text: 'Корпоратив — единственный день, когда бухгалтерия танцует, а разработчики разговаривают вслух', angle: 'Смена ролей', topic: 'work', createdAt: d(6) },
-  { id: 'i4', text: 'Взрослая жизнь — это когда радуешься новой губке для посуды сильнее, чем подарку', angle: 'Масштаб радостей', topic: 'daily', createdAt: d(8) },
-  { id: 'i5', text: 'Умная колонка знает обо мне больше, чем мама, но маме я хотя бы иногда перезваниваю', angle: 'Технологии против семьи', topic: 'family', createdAt: d(10) },
+  { id: 'i1', text: 'Курсы «войти в IT»', angle: 'Перевернуть рекламное обещание', topic: 'it', createdAt: d(3) },
+  { id: 'i2', text: 'Релиз в пятницу', angle: 'Спортивная метафора', topic: 'it', createdAt: d(3) },
+  { id: 'i3', text: 'Голосовые сообщения', angle: 'Сравнение с медиаформатом', topic: 'daily', createdAt: d(4) },
+  { id: 'i4', text: 'Корпоратив', angle: 'Смена ролей: кто кем становится', topic: 'work', createdAt: d(6) },
+  { id: 'i5', text: 'Умная колонка и мама', angle: 'Технологии против семьи', topic: 'family', createdAt: d(10) },
 ]
 
 export const seedSets: ComedySet[] = [
@@ -234,26 +234,27 @@ export const seedPosts: Post[] = [
 
 // Мероприятия гильдии: занятия курса раз в неделю, открытые микрофоны, итоговые концерты
 export const seedEvents: GuildEvent[] = [
-  { id: 'e1', title: 'Занятие курса: паузы и подача', kind: 'class', date: future(2, 19), place: 'Офис MWS, переговорная «Большой зал»', slots: 0, taken: 14, joined: true, attendees: [] },
-  { id: 'e2', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(5), place: 'Офис MWS, лаунж 3 этажа', slots: 12, taken: 9, joined: false, attendees: [] },
-  { id: 'e3', title: 'Разгоны: читаем новый материал', kind: 'class', date: future(9, 13), place: 'Онлайн, обеденный перерыв', slots: 15, taken: 4, joined: false, attendees: [] },
-  { id: 'e4', title: 'Итоговый концерт второго сезона', kind: 'concert', date: future(16, 18), place: 'Атриум, 2 этаж', slots: 10, taken: 8, joined: false, attendees: [] },
-  { id: 'e0', title: 'Занятие курса: структура шутки', kind: 'class', date: future(-5, 19), place: 'Офис MWS, переговорная «Большой зал»', slots: 0, taken: 16, joined: true, attendees: ['me', 'u1', 'u2', 'u3', 'u5', 'u6', 'u8'] },
-  { id: 'e-1', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(-12), place: 'Офис MWS, лаунж 3 этажа', slots: 12, taken: 12, joined: true, attendees: ['me', 'u1', 'u2', 'u4', 'u5', 'u7'] },
+  { id: 'e1', title: 'Занятие курса: паузы и подача', kind: 'class', date: future(2, 19), place: 'Офис MWS, переговорная «Большой зал»', slots: 0, going: ['me', 'u1', 'u3', 'u5', 'u6', 'u8'], attendees: [], performers: [] },
+  { id: 'e2', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(5), place: 'Офис MWS, лаунж 3 этажа', slots: 12, going: ['u1', 'u2', 'u4', 'u7'], attendees: [], performers: [] },
+  { id: 'e3', title: 'Разгоны: читаем новый материал', kind: 'class', date: future(9, 13), place: 'Онлайн, обеденный перерыв', slots: 15, going: ['u3', 'u5'], attendees: [], performers: [] },
+  { id: 'e4', title: 'Итоговый концерт второго сезона', kind: 'concert', date: future(16, 18), place: 'Атриум, 2 этаж', slots: 10, going: ['u1', 'u2', 'u4', 'u6', 'u7', 'u8'], attendees: [], performers: [] },
+  { id: 'e0', title: 'Занятие курса: структура шутки', kind: 'class', date: future(-5, 19), place: 'Офис MWS, переговорная «Большой зал»', slots: 0, going: ['me', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u8'], attendees: ['me', 'u1', 'u2', 'u3', 'u5', 'u6', 'u8'], performers: [] },
+  { id: 'e-1', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(-12), place: 'Офис MWS, лаунж 3 этажа', slots: 12, going: ['me', 'u1', 'u2', 'u4', 'u5', 'u7', 'u8'], attendees: ['me', 'u1', 'u2', 'u4', 'u5', 'u7'], performers: ['me', 'u1', 'u2', 'u4', 'u7'] },
+  { id: 'e-2', title: 'Открытый микрофон гильдии', kind: 'openmic', date: future(-19), place: 'Офис MWS, лаунж 3 этажа', slots: 12, going: ['u2', 'u3', 'u4', 'u5', 'u7'], attendees: ['u2', 'u3', 'u4', 'u5', 'u7'], performers: ['u2', 'u3', 'u4', 'u5'] },
 ]
 
-// Участники гильдии (вымышленные). Очки месяца: лайк = 1, разбор чужой шутки = 2, выступление = 5
+// Участники гильдии (вымышленные). Посещения и выступления считаются из мероприятий выше
 export const ME = 'me'
 export const seedMembers: Member[] = [
-  { id: 'me', name: 'Дима Ларин', job: 'Менеджер проектов', level: 'Второй сезон курса', likes: 38, comments: 9, performances: 2 },
-  { id: 'u1', name: 'Аня Ветрова', job: 'Аналитик', level: 'Второй сезон курса', likes: 52, comments: 11, performances: 2 },
-  { id: 'u2', name: 'Миша Котов', job: 'DevOps-инженер', level: 'Ведущий открытых микрофонов', likes: 44, comments: 23, performances: 3, admin: true },
-  { id: 'u3', name: 'Лена Шумская', job: 'Продакт-менеджер', level: 'Первый сезон курса', likes: 21, comments: 6, performances: 1 },
-  { id: 'u4', name: 'Олег Рябов', job: 'Тимлид', level: 'Выпускник курса', likes: 39, comments: 17, performances: 3 },
-  { id: 'u5', name: 'Катя Орлова', job: 'HR-партнёр', level: 'Первый сезон курса', likes: 18, comments: 14, performances: 1 },
-  { id: 'u6', name: 'Паша Гусев', job: 'Разработчик', level: 'Первый сезон курса', likes: 12, comments: 3, performances: 0 },
-  { id: 'u7', name: 'Тимур Алиев', job: 'Архитектор решений', level: 'Выпускник курса', likes: 27, comments: 5, performances: 2 },
-  { id: 'u8', name: 'Вера Ким', job: 'Дизайнер', level: 'Первый сезон курса', likes: 9, comments: 8, performances: 0 },
+  { id: 'me', name: 'Дима Ларин', job: 'Менеджер проектов', level: 'Второй сезон курса', likes: 38, comments: 9 },
+  { id: 'u1', name: 'Аня Ветрова', job: 'Аналитик', level: 'Второй сезон курса', likes: 52, comments: 11 },
+  { id: 'u2', name: 'Миша Котов', job: 'DevOps-инженер', level: 'Ведущий открытых микрофонов', likes: 44, comments: 23, admin: true },
+  { id: 'u3', name: 'Лена Шумская', job: 'Продакт-менеджер', level: 'Первый сезон курса', likes: 21, comments: 6 },
+  { id: 'u4', name: 'Олег Рябов', job: 'Тимлид', level: 'Выпускник курса', likes: 39, comments: 17 },
+  { id: 'u5', name: 'Катя Орлова', job: 'HR-партнёр', level: 'Первый сезон курса', likes: 18, comments: 14 },
+  { id: 'u6', name: 'Паша Гусев', job: 'Разработчик', level: 'Первый сезон курса', likes: 12, comments: 3 },
+  { id: 'u7', name: 'Тимур Алиев', job: 'Архитектор решений', level: 'Выпускник курса', likes: 27, comments: 5 },
+  { id: 'u8', name: 'Вера Ким', job: 'Дизайнер', level: 'Первый сезон курса', likes: 9, comments: 8 },
 ]
 
 export const tips = [

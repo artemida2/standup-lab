@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode } from 'react'
 import { Armchair, ArrowRight, Heart, Lightbulb, Mic, Stethoscope } from 'lucide-react'
 import { useStore } from '../store/store'
 import type { Route } from '../store/store'
@@ -15,6 +15,7 @@ const daysTo = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() -
 export function Home() {
   const { jokes, ideas, posts, events, sets, go, sendTo, toast, toggleEvent, openCommunity } = useStore()
   const rating = useRating()
+  const publicRating = useRating(false)
 
   const drafts = [...jokes].filter((j) => j.status === 'draft').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const ready = jokes.filter((j) => j.status === 'ready')
@@ -22,8 +23,10 @@ export function Home() {
   const next = upcoming[0]
   const concert = upcoming.find((e) => e.kind === 'concert')
   const me = rating.find((r) => r.member.id === ME)!
-  const top = rating.slice(0, 3)
-  const best = [...posts].sort((a, b) => b.likes - a.likes)[0]
+  const top = publicRating.slice(0, 3)
+  // Шутка недели: больше всех лайков среди опубликованных за 7 дней
+  const weekPosts = posts.filter((p) => Date.now() - new Date(p.createdAt).getTime() < 7 * 86400000)
+  const best = [...(weekPosts.length ? weekPosts : posts)].sort((a, b) => b.likes - a.likes)[0]
   const feed = posts.slice(0, 3)
   const tip = tips[new Date().getDate() % tips.length]
   const firstName = PROFILE.name.split(' ')[0]
@@ -36,8 +39,8 @@ export function Home() {
         name={firstName}
         sub={
           concert
-            ? `Свет в зале погашен. До итогового концерта ${plural(daysTo(concert.date), ['день', 'дня', 'дней'])}, ${plural(drafts.length, ['черновик ждёт', 'черновика ждут', 'черновиков ждут'])} разбора.`
-            : `Свет в зале погашен. ${plural(drafts.length, ['черновик ждёт', 'черновика ждут', 'черновиков ждут'])} разбора.`
+            ? `Свет в зале погашен. До итогового концерта ${plural(daysTo(concert.date), ['день', 'дня', 'дней'])}, ${plural(drafts.length, ['шутка', 'шутки', 'шуток'])} в работе.`
+            : `Свет в зале погашен. ${plural(drafts.length, ['шутка', 'шутки', 'шуток'])} в работе.`
         }
         jokes={onStage}
         onSubmit={(t) => {
@@ -75,11 +78,11 @@ export function Home() {
                     <button
                       onClick={() => {
                         toggleEvent(next.id)
-                        toast(next.joined ? 'Вы отменили запись' : 'Вы записаны', next.joined ? 'info' : 'ok')
+                        toast(next.going.includes(ME) ? 'Вы отменили запись' : 'Вы записаны. Посещение отметит админ гильдии', next.going.includes(ME) ? 'info' : 'ok')
                       }}
                       className="h-9 shrink-0 rounded-[10px] bg-white px-4 text-[14px] font-semibold text-ink hover:bg-white/90 cursor-pointer"
                     >
-                      {next.joined ? 'Вы идёте ✓' : 'Записаться'}
+                      {next.going.includes(ME) ? 'Вы идёте ✓' : 'Пойду'}
                     </button>
                   </div>
                 </>
@@ -116,9 +119,9 @@ export function Home() {
             <Reveal area="path" className="tile" delay={0}>
               <div className="text-[13px] text-muted">Путь шутки</div>
               <ol className="mt-3 grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
-                <Step route="ideas" icon={<Lightbulb className="size-4" />} title="Написать" value={ideas.length} hint={plural(ideas.length, ['идея', 'идеи', 'идей']).replace(/^\d+ /, '')} />
-                <Step route="doctor" icon={<Stethoscope className="size-4" />} title="Разобрать" value={drafts.length} hint="ждут" />
-                <Step route="hall" icon={<Armchair className="size-4" />} title="Проверить" value={ready.length} hint="готовы" />
+                <Step route="ideas" icon={<Lightbulb className="size-4" />} title="Генератор идей" value={ideas.length} hint={`${plural(ideas.length, ['идея', 'идеи', 'идей']).replace(/^\d+ /, '')} в блокноте`} />
+                <Step route="doctor" icon={<Stethoscope className="size-4" />} title="Доктор шуток" value={drafts.length} hint="в работе" />
+                <Step route="hall" icon={<Armchair className="size-4" />} title="Симулятор зала" value={ready.length} hint="готовы" />
                 <Step
                   route="sets"
                   icon={<Mic className="size-4" />}
@@ -142,7 +145,7 @@ export function Home() {
                 <Podium top={top} />
               </div>
               <p className="text-[13px] leading-snug text-muted">
-                {PRIZE}. {POINTS_RULE}.
+                {PRIZE}. Очки: {POINTS_RULE.toLowerCase()}.
               </p>
             </Reveal>
 
@@ -181,9 +184,9 @@ export function Home() {
               </div>
             </Reveal>
 
-            {/* Черновики */}
+            {/* Шутки в работе */}
             <Reveal area="drafts" className="tile justify-start" delay={70}>
-              <span className="text-[13px] text-muted">Черновики в работе</span>
+              <span className="text-[13px] text-muted">Шутки в работе</span>
               {drafts.length ? (
                 <div className="mt-2 flex-1">
                   {drafts.slice(0, 3).map((j) => (
@@ -197,9 +200,9 @@ export function Home() {
                   ))}
                 </div>
               ) : (
-                <p className="mt-2 flex-1 text-[15px] text-muted">Черновиков нет. Начните с идеи.</p>
+                <p className="mt-2 flex-1 text-[15px] text-muted">Шуток в работе нет. Возьмите шутку из бэклога или найдите идею.</p>
               )}
-              <p className="mt-2 text-[11px] leading-snug text-faint">Из Генератора, Доктора и добавленные вручную</p>
+              <p className="mt-2 text-[11px] leading-snug text-faint">Статус «В работе» в Библиотеке. Нажмите, чтобы отправить в Доктор шуток</p>
             </Reveal>
 
             {/* Новичкам */}
@@ -230,14 +233,14 @@ function Stage({ name, sub, jokes, onSubmit }: { name: string; sub: string; joke
   const light = useRef(0)
   const [text, setText] = useState('')
 
-  // Свет в зале: --p от 0 до 1 по мере прокрутки, без перерисовки React
+  // --p от 0 до 1, пока сцена уезжает вверх: гасим надписи, без перерисовки React
   useEffect(() => {
     let raf = 0
     const update = () => {
       raf = 0
       const el = wrap.current
       if (!el) return
-      const p = Math.min(1, Math.max(0, -el.getBoundingClientRect().top / (el.offsetHeight - innerHeight)))
+      const p = Math.min(1, Math.max(0, -el.getBoundingClientRect().top / (el.offsetHeight * 0.6)))
       light.current = p
       el.style.setProperty('--p', p.toFixed(3))
     }
@@ -266,7 +269,6 @@ function Stage({ name, sub, jokes, onSubmit }: { name: string; sub: string; joke
         <div className="st-spot" />
         <div className="st-lip" />
         <Mic3D light={light} />
-        <div className="st-house" />
         <Crowd />
 
         <div className="st-hello">
@@ -275,7 +277,7 @@ function Stage({ name, sub, jokes, onSubmit }: { name: string; sub: string; joke
         </div>
 
         <div className="st-cue">
-          <Subtitles jokes={jokes} stage={stage} />
+          <Subtitles jokes={jokes} />
           <form
             className="mx-auto mt-3 flex max-w-[600px] gap-1.5 rounded-[16px] border border-white/12 bg-white/[.07] p-1.5 backdrop-blur-md"
             onSubmit={(e) => {
@@ -290,29 +292,28 @@ function Stage({ name, sub, jokes, onSubmit }: { name: string; sub: string; joke
               id="stage-joke"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Ваша шутка. Выходите на сцену…"
+              placeholder="Ваша шутка. Доктор шуток разберёт её…"
               autoComplete="off"
               className="min-w-0 flex-1 bg-transparent px-3 text-[15px] text-white outline-none placeholder:text-white/45"
             />
-            <Button type="submit">На сцену</Button>
+            <Button type="submit">В Доктор шуток</Button>
           </form>
         </div>
 
         <div className="st-hint flex flex-col items-center gap-2 text-center text-[13px] leading-tight text-white/55" aria-hidden>
           <span className="st-wheel" />
-          Листайте,
+          Листайте
           <br />
-          включим свет
+          дальше
         </div>
       </section>
     </div>
   )
 }
 
-// Комик на сцене читает шутку: сетап, пауза, панч, смех зала
-function Subtitles({ jokes, stage }: { jokes: string[]; stage: RefObject<HTMLElement | null> }) {
+// Комик на сцене читает шутку: сетап, пауза, панч
+function Subtitles({ jokes }: { jokes: string[] }) {
   const [shown, setShown] = useState('')
-  const [laugh, setLaugh] = useState(false)
   useEffect(() => {
     if (!jokes.length) return
     let alive = true
@@ -340,19 +341,13 @@ function Subtitles({ jokes, stage }: { jokes: string[]; stage: RefObject<HTMLEle
           if (k === 0) await sleep(900)
         }
         if (!alive) return
-        setLaugh(true)
-        stage.current?.classList.add('is-laughing')
-        await sleep(2600)
-        setLaugh(false)
-        stage.current?.classList.remove('is-laughing')
-        await sleep(700)
+        await sleep(3000)
       }
     })()
     return () => {
       alive = false
-      stage.current?.classList.remove('is-laughing')
     }
-  }, [jokes, stage])
+  }, [jokes])
 
   return (
     <>
@@ -360,7 +355,6 @@ function Subtitles({ jokes, stage }: { jokes: string[]; stage: RefObject<HTMLEle
         {shown}
         <span className="st-caret" />
       </p>
-      <span className={cx('st-laugh mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand/90 px-3 py-1 text-[13px] font-semibold', laugh && 'is-on')}>😂 Зал смеётся</span>
     </>
   )
 }

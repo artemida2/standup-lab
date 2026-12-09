@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { useStore } from '../store/store'
-import { STATUSES, STYLES, TOPICS } from '../config'
+import { STATUSES, STATUS_HINT, STYLES, TOPICS } from '../config'
 import type { HumorStyle, Joke, JokeStatus, Topic } from '../types'
 import { Button, Empty, Field, PageTitle, Rating, Segmented, Select, Sheet, StatusBadge, STATUS_COLOR, ago, cx, fmtSec, inputCls } from '../components/ui'
 import { stageSeconds } from '../ai/text'
 
-const ORDER: JokeStatus[] = ['idea', 'draft', 'ready', 'tested']
+const ORDER: JokeStatus[] = ['backlog', 'draft', 'ready', 'tested']
 type View = 'board' | 'list'
 
 export function JokeLibrary() {
@@ -35,7 +35,7 @@ export function JokeLibrary() {
     <div>
       <PageTitle
         title="Библиотека"
-        subtitle={`${jokes.length} шуток. Перетаскивайте карточки между колонками, когда шутка растёт.`}
+        subtitle={`${jokes.length} шуток. Путь шутки: бэклог → в работе → готова → проверена на сцене. Перетаскивайте карточки между колонками.`}
         actions={
           <Button onClick={() => setEdit('new')} icon={<Plus className="size-4" />}>
             Шутка
@@ -103,7 +103,7 @@ export function JokeLibrary() {
                 }}
                 className={cx('rounded-[14px] p-1.5 transition-colors', over === s ? 'bg-brand-tint' : 'bg-fill-2/70')}
               >
-                <div className="flex items-center gap-2 px-2.5 py-2 text-[13px]">
+                <div className="flex items-center gap-2 px-2.5 py-2 text-[13px]" title={STATUS_HINT[s]}>
                   <span className="size-2 rounded-full" style={{ background: STATUS_COLOR[s] }} />
                   <span className="font-medium">{STATUSES[s]}</span>
                   <span className="tabular ml-auto text-muted">{col.length}</span>
@@ -232,6 +232,7 @@ export function JokeEditor({ joke, onClose }: { joke: Joke | null; onClose: () =
         <div>
           <span className="mb-1.5 block text-[13px] text-muted">Статус</span>
           <Segmented options={ORDER.map((s) => [s, STATUSES[s]] as [JokeStatus, string])} value={status} onChange={setStatus} className="flex w-full" />
+          <p className="mt-1.5 px-1 text-[13px] leading-snug text-muted">{STATUS_HINT[status]}</p>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-[13px] text-muted">Личная оценка</span>
@@ -240,8 +241,8 @@ export function JokeEditor({ joke, onClose }: { joke: Joke | null; onClose: () =
 
         {joke && (
           <div className="group-box hairline">
-            <ActionRow onClick={() => (onClose(), sendTo('doctor', text))}>Разобрать в Докторе шуток</ActionRow>
-            <ActionRow onClick={() => (onClose(), sendTo('hall', text))}>Проверить в симуляторе зала</ActionRow>
+            <ActionRow onClick={() => (onClose(), sendTo('doctor', text))}>В Доктор шуток</ActionRow>
+            <ActionRow onClick={() => (onClose(), sendTo('hall', text))}>В Симулятор зала</ActionRow>
             <ActionRow onClick={() => setShowHistory((v) => !v)}>
               {showHistory ? 'Скрыть историю' : `История версий · ${joke.history.length}`}
             </ActionRow>
@@ -291,12 +292,12 @@ export function JokeEditor({ joke, onClose }: { joke: Joke | null; onClose: () =
 function CardActions({ text }: { text: string }) {
   const { sendTo } = useStore()
   return (
-    <div className="flex gap-1 px-1.5 pb-1.5">
+    <div className="flex flex-wrap gap-x-1 px-1.5 pb-1.5">
       <button onClick={() => sendTo('doctor', text)} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-brand hover:bg-brand-tint cursor-pointer">
-        Разобрать
+        Доктор шуток
       </button>
       <button onClick={() => sendTo('hall', text)} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-brand hover:bg-brand-tint cursor-pointer">
-        В зал
+        Симулятор зала
       </button>
     </div>
   )

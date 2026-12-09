@@ -1,4 +1,4 @@
-export type JokeStatus = 'idea' | 'draft' | 'ready' | 'tested'
+export type JokeStatus = 'backlog' | 'draft' | 'ready' | 'tested'
 export type HumorStyle = 'absurd' | 'self' | 'observe' | 'sarcasm' | 'dark' | 'twist'
 export type Topic =
   | 'relations'
@@ -36,11 +36,13 @@ export interface Joke {
   laughs?: number // средний смех со сцены (раз за шутку)
 }
 
+// Идея = подтема внутри темы, о которой можно написать шутки. Это ещё не шутка.
 export interface Idea {
   id: string
-  text: string
-  angle?: string
+  text: string // подтема
+  angle?: string // с какой стороны зайти
   topic: Topic
+  theme?: string // своя тема, если выбрана «Свободная тема»
   createdAt: string
 }
 
@@ -104,10 +106,10 @@ export interface GuildEvent {
   kind: EventKind
   date: string
   place: string
-  slots: number // мест для выступления, 0 = только слушать
-  taken: number
-  joined: boolean
-  attendees: string[] // id участников, отмеченных админом
+  slots: number // слотов на сцене, 0 = только слушать
+  going: string[] // кто записался прийти (запись = посещение, не выступление)
+  attendees: string[] // кто был: отмечает админ, за это очки «посещение»
+  performers: string[] // кто выступал: отмечает админ, за это очки «выступление»
 }
 
 export interface Member {
@@ -117,8 +119,8 @@ export interface Member {
   level: string
   likes: number // за месяц, до лайков в ленте
   comments: number // разборы чужих шуток за месяц
-  performances: number // выступления за месяц
   admin?: boolean
+  blocked?: boolean // заблокирован админом: не публикует и не комментирует
 }
 
 export type Role = 'member' | 'admin'
@@ -142,6 +144,11 @@ export interface JokeAnalysis {
 export interface IdeaDraft {
   text: string
   angle: string
+}
+
+export interface JokeDraft {
+  title: string
+  text: string
 }
 
 export interface Completion {
