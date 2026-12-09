@@ -1,0 +1,16 @@
+# Сборка и публикация на GitLab Pages (аналог .github/workflows/deploy.yml)
+# GitLab Pages берёт сайт из папки public. У Vite public — это исходные ассеты,
+# они уже скопированы в dist при сборке, поэтому в CI папку можно заменить.
+# Если раннер не видит registry.npmjs.org, укажите внутреннее зеркало: npm config set registry <адрес>
+pages:
+  image: node:22
+  stage: deploy
+  script:
+    - npm ci
+    - npm run build
+    - rm -rf public && mv dist public
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
