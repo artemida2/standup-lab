@@ -22,6 +22,7 @@ import { PROFILE } from '../config'
 import { Segmented, Sheet, ago, cx, plural } from './ui'
 import type { Role } from '../types'
 import { DemoTour } from './DemoTour'
+import { ME } from '../data/seed'
 
 const I = 'size-[19px]'
 // Порядок разделов повторяет путь шутки: идея, шутка, разбор, проверка на зале, выступление
@@ -78,7 +79,9 @@ function NavItem({ id, label, icon, onClick }: { id: Route; label: string; icon:
 }
 
 function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { role, setRole, hideMe, setHideMe, toast } = useStore()
+  const { role, setRole, hideMe, setHideMe, members, setMeBlocked, toast } = useStore()
+  const blocked = !!members.find((m) => m.id === ME)?.blocked
+  const demoRole: Role | 'blocked' = blocked ? 'blocked' : role
   return (
     <Sheet open={open} onClose={onClose} title="Профиль">
       <div className="group-box flex items-center gap-3 p-4">
@@ -90,15 +93,20 @@ function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void })
       </div>
       <div className="mt-5">
         <span className="mb-1.5 block px-1 text-[13px] text-muted">Роль в демо</span>
-        <Segmented<Role>
+        <Segmented<Role | 'blocked'>
           options={[
             ['member', 'Участник'],
             ['admin', 'Админ гильдии'],
+            ['blocked', 'Заблокирован'],
           ]}
-          value={role}
+          value={demoRole}
           onChange={(r) => {
-            setRole(r)
-            toast(r === 'admin' ? 'Включена роль админа: в Комьюнити появилась вкладка «Участники»' : 'Включена роль участника', 'info')
+            setMeBlocked(r === 'blocked')
+            setRole(r === 'admin' ? 'admin' : 'member')
+            toast(
+              r === 'admin' ? 'Включена роль админа: в Комьюнити появилась вкладка «Участники»' : r === 'blocked' ? 'Вы смотрите глазами заблокированного участника: откройте Гильдию' : 'Включена роль участника',
+              'info',
+            )
           }}
           className="flex w-full"
         />

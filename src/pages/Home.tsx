@@ -13,7 +13,7 @@ import { ME, tips } from '../data/seed'
 const daysTo = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000))
 
 export function Home() {
-  const { jokes, ideas, posts, events, sets, go, sendTo, toast, toggleEvent, openCommunity } = useStore()
+  const { jokes, ideas, posts, events, members, sets, go, sendTo, toast, toggleEvent, openCommunity } = useStore()
   const rating = useRating()
   const publicRating = useRating(false)
 
@@ -77,6 +77,7 @@ export function Home() {
                     <span className="text-[14px] text-white/85">{next.place}</span>
                     <button
                       onClick={() => {
+                        if (members.find((m) => m.id === ME)?.blocked) return toast('Админ гильдии закрыл вам запись на мероприятия', 'error')
                         toggleEvent(next.id)
                         toast(next.going.includes(ME) ? 'Вы отменили запись' : 'Вы записаны. Посещение отметит админ гильдии', next.going.includes(ME) ? 'info' : 'ok')
                       }}
@@ -360,7 +361,7 @@ function Subtitles({ jokes }: { jokes: string[] }) {
 }
 
 // Зрители со спины: два ряда силуэтов, мы сидим среди них
-function Crowd() {
+export function Crowd() {
   const svg = useMemo(() => {
     let s = 7
     const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280

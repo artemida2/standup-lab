@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Ban, Check, Download, Heart, MessageCircle, Trash2 } from 'lucide-react'
+import { Ban, Check, ChevronDown, Download, Heart, MessageCircle, Plus, Search, Trash2 } from 'lucide-react'
 import { useStore } from '../store/store'
 import type { CommunityTab } from '../store/store'
 import { POINTS, POINTS_TABLE, PRIZE, useRating } from '../store/rating'
 import { analyzeJoke } from '../ai/engine'
 import { COMMUNITY, PROFILE, TERMS, TOPICS } from '../config'
 import { ME, tips } from '../data/seed'
+import { Crowd } from './Home'
 import type { EventKind, GuildEvent, Member, Post, Topic } from '../types'
-import { Button, Field, PageTitle, Section, Segmented, Select, Sheet, ago, cx, fmtDate, fmtTime, inputCls, plural } from '../components/ui'
+import { Button, Field, Section, Segmented, Select, Sheet, ago, cx, fmtDate, fmtTime, inputCls, plural } from '../components/ui'
 
 export const EVENT_KIND: Record<EventKind, string> = {
   class: 'Занятие курса',
@@ -43,7 +44,7 @@ const initials = (n: string) =>
     .slice(0, 2)
 
 export function Community() {
-  const { posts, events, members, jokes, role, communityTab, openCommunity, go, addPost, deletePost, restorePost, toggleLike, addComment, deleteComment, toggleEvent, toggleAttendance, togglePerformer, addToEvent, removeFromEvent, deleteEvent, restoreEvent, toggleBlock, hideMe, settings, toast, log } = useStore()
+  const { posts, events, members, jokes, role, communityTab, openCommunity, go, addPost, deletePost, restorePost, toggleLike, addComment, deleteComment, toggleEvent, toggleAttendance, togglePerformer, addToEvent, removeFromEvent, deleteEvent, restoreEvent, addEvent, toggleBlock, hideMe, settings, toast, log } = useStore()
   const rating = useRating()
   const publicRating = useRating(false)
   const tab = communityTab === 'members' && role !== 'admin' ? 'feed' : communityTab
@@ -55,6 +56,12 @@ export function Community() {
   const [topic, setTopic] = useState<Topic>('work')
   const [ask, setAsk] = useState('')
   const [mark, setMark] = useState<string>('')
+  const [allRating, setAllRating] = useState(false)
+  const [newEvent, setNewEvent] = useState(false)
+  // открытый список мероприятия сразу в поле зрения
+  useEffect(() => {
+    if (mark) requestAnimationFrame(() => document.getElementById(`ev-${mark}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [mark])
 
   const isAdmin = role === 'admin'
   const blockedNames = new Set(members.filter((m) => m.blocked).map((m) => m.name))
@@ -72,7 +79,7 @@ export function Community() {
     if (!text.trim()) return toast('Добавьте текст шутки', 'error')
     addPost({ title: title || text.slice(0, 30), text, topic, ask: ask || 'Любой фидбек' })
     log('community', `Опубликовали шутку «${title || text.slice(0, 24)}» для обратной связи`)
-    toast('Опубликовано в ленте гильдии')
+    toast('Шутка в ленте гильдии')
     setTitle('')
     setText('')
     setAsk('')
@@ -97,26 +104,70 @@ export function Community() {
   const now = Date.now()
   const upcoming = events.filter((e) => new Date(e.date).getTime() >= now).sort((a, b) => a.date.localeCompare(b.date))
   const past = events.filter((e) => new Date(e.date).getTime() < now).sort((a, b) => b.date.localeCompare(a.date))
-  const markEvent = events.find((e) => e.id === (mark || past[0]?.id))
+  const markEvent = events.find((e) => e.id === mark)
   const maxPoints = publicRating[0]?.points || 1
 
+  // Одна выгрузка по всем участникам: открывается в Excel (разделитель «;», UTF-8 с BOM)
   const exportCsv = () => {
-    const head = 'Место;Участник;Должность;Уровень;Очки;Лайки;Разборы;Посещения;Выступления'
-    const rows = rating.map((r) => [r.place, r.member.name, r.member.job, r.member.level, r.points, r.likes, r.comments, r.visits, r.performances].join(';'))
-    const blob = new Blob(['\ufeff' + [head, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' })
+    const head = 'ФИО;Должность;Уровень;Роль;Статус;Место;Очки;Лайки;Разборы;Посещения;Выступления;Шуток в ленте'
+    const rows = rating.map((r) =>
+      [
+        r.member.name,
+        r.member.job,
+        r.member.level,
+        r.member.admin ? 'админ' : 'участник',
+        r.member.blocked ? 'заблокирован' : 'активен',
+        r.place,
+        r.points,
+        r.likes,
+        r.comments,
+        r.visits,
+        r.performances,
+        posts.filter((p) => p.author === r.member.name).length,
+      ]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(';'),
+    )
+    const blob = new Blob([String.fromCharCode(0xfeff) + [head, ...rows].join(String.fromCharCode(13, 10))], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `standup-guild-${new Date().toISOString().slice(0, 7)}.csv`
+    a.download = `standup-guild-members-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
 
+  // Заблокированный участник видит только объяснение, что произошло
+  if (meBlocked && !isAdmin) {
+    const admin = members.find((m) => m.admin)
+    return (
+      <div className="mx-auto max-w-[560px] pt-6 text-center">
+        <span className="mx-auto grid size-16 place-items-center rounded-full bg-brand-tint text-brand">
+          <Ban className="size-7" />
+        </span>
+        <h1 className="mt-5 font-title text-[28px] font-bold leading-tight">Доступ к гильдии закрыт</h1>
+        <p className="mt-3 text-[16px] leading-relaxed text-ink-2">
+          Админ гильдии ограничил вам ленту, комментарии и запись на мероприятия. Ваши шутки скрыты из ленты, но остались в вашей Библиотеке.
+        </p>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">
+          Генератор идей, Доктор шуток, Симулятор зала и Библиотека работают как раньше. Если это ошибка, напишите админу{admin ? `: ${admin.name}` : ''}.
+        </p>
+        <div className="mt-6 flex justify-center gap-2">
+          <Button onClick={() => go('library')}>Открыть Библиотеку</Button>
+          <Button variant="secondary" onClick={() => go('ideas')}>
+            Генератор идей
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div>
-      <PageTitle
-        title="Комьюнити"
-        subtitle={`${COMMUNITY.name}, ${COMMUNITY.members} участников. Модель помогает написать шутку, а проверяют её люди.`}
-        actions={<Button onClick={() => setComposer(true)}>Показать шутку</Button>}
+      <GuildHero
+        next={upcoming[0]}
+        weekPosts={visible.filter((p) => Date.now() - new Date(p.createdAt).getTime() < WEEK).length}
+        onPost={() => setComposer(true)}
+        onEvents={() => setTab('events')}
       />
 
       <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -165,7 +216,17 @@ export function Community() {
 
       {tab === 'events' && (
         <>
-          <Section title="Скоро" footer={`Запись значит, что вы придёте. После мероприятия админ гильдии отмечает, кто был (+${POINTS.visit} очка) и кто выступал (+${POINTS.performance} очков). Выступить можно на открытом микрофоне и концерте: скажите ведущему.`} flush>
+          <Section
+            title="Скоро"
+            aside={
+              isAdmin ? (
+                <button onClick={() => setNewEvent(true)} className="flex items-center gap-1 text-[13px] font-medium text-brand hover:underline cursor-pointer">
+                  <Plus className="size-3.5" />
+                  Новое мероприятие
+                </button>
+              ) : undefined
+            }
+            footer={`Запись значит, что вы придёте. После мероприятия админ гильдии отмечает, кто был (+${POINTS.visit} очка) и кто выступал (+${POINTS.performance} очков). Выступить можно на открытом микрофоне и концерте: скажите ведущему.`} flush>
             <div className="hairline">
               {upcoming.map((m) => {
                 const going = m.going.includes(ME)
@@ -248,7 +309,7 @@ export function Community() {
             flush
           >
             <div className="hairline">
-              {publicRating.map((r) => (
+              {publicRating.filter((r) => allRating || r.place <= 10 || r.member.id === ME).map((r) => (
                 <div key={r.member.id} className={cx('flex items-center gap-3 px-4 py-3', r.member.id === ME && 'bg-brand-tint/60')}>
                   <span className={cx('tabular w-6 shrink-0 text-center font-title text-[17px] font-bold', r.place === 1 ? 'text-brand' : 'text-muted')}>{r.place}</span>
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold text-ink-2" aria-hidden>
@@ -269,6 +330,11 @@ export function Community() {
                   <span className="tabular shrink-0 text-[17px] font-semibold">{r.points}</span>
                 </div>
               ))}
+              {publicRating.length > 10 && (
+                <button onClick={() => setAllRating(!allRating)} className="block w-full px-4 py-3 text-center text-[15px] font-medium text-brand hover:bg-fill/40 cursor-pointer rounded-b-[14px]">
+                  {allRating ? 'Свернуть до топ-10' : `Показать всех · ${publicRating.length}`}
+                </button>
+              )}
             </div>
           </Section>
         </>
@@ -330,43 +396,17 @@ export function Community() {
 
       {tab === 'members' && role === 'admin' && (
         <>
-          <Section
-            title="Модерация"
-            footer="Заблокированный участник не может публиковать шутки и комментировать, его шутки скрыты из ленты. Удалить шутку или комментарий из ленты можно прямо в ленте: у админа там есть кнопка удаления."
-            flush
-          >
-            <div className="hairline">
-              {members
-                .filter((m) => !m.admin && m.id !== ME)
-                .map((m) => (
-                  <div key={m.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px]">
-                        {m.name}
-                        {m.id === ME && <span className="text-muted"> · вы</span>}
-                      </span>
-                      <span className={cx('block truncate text-[13px]', m.blocked ? 'text-brand' : 'text-muted')}>
-                        {m.blocked ? 'Доступ к ленте закрыт' : `${plural(posts.filter((p) => p.author === m.name).length, ['шутка', 'шутки', 'шуток'])} в ленте`}
-                      </span>
-                    </span>
-                    <Button
-                      size="sm"
-                      variant={m.blocked ? 'secondary' : 'plain'}
-                      icon={m.blocked ? undefined : <Ban className="size-4" />}
-                      onClick={() => {
-                        toggleBlock(m.id)
-                        log('community', m.blocked ? `Админ разблокировал: ${m.name}` : `Админ заблокировал: ${m.name}`)
-                        toast(m.blocked ? `${m.name}: блокировка снята` : `${m.name}: доступ к ленте закрыт`, 'info')
-                      }}
-                    >
-                      {m.blocked ? 'Разблокировать' : 'Заблокировать'}
-                    </Button>
-                  </div>
-                ))}
-            </div>
-          </Section>
+          <MemberModeration
+            members={members.filter((m) => !m.admin && m.id !== ME)}
+            posts={posts}
+            onToggle={(m) => {
+              toggleBlock(m.id)
+              log('community', m.blocked ? `Админ разблокировал: ${m.name}` : `Админ заблокировал: ${m.name}`)
+              toast(m.blocked ? `${m.name}: блокировка снята` : `${m.name}: доступ к гильдии закрыт`, 'info', { label: 'Отменить', run: () => toggleBlock(m.id) })
+            }}
+          />
 
-          <Section title="Итоги месяца" footer="Таблицу можно выгрузить для отчёта гильдии или для вручения подарка.">
+          <Section title="Итоги месяца" footer="Excel-таблица со всеми участниками гильдии: должность, статус, место в рейтинге, очки, лайки, разборы, посещения и выступления.">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="text-[13px] text-muted">Лидер месяца</div>
@@ -377,16 +417,23 @@ export function Community() {
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" size="sm" onClick={exportCsv} icon={<Download className="size-4" />}>
-                  Выгрузить CSV
-                </Button>
-                <Button size="sm" onClick={() => toast(`Подарок для: ${rating[0]?.member.name}. Отметка сохранена`)}>
-                  Вручить подарок
+                  Все участники в Excel
                 </Button>
               </div>
             </div>
           </Section>
 
-          <Section title="Посещения по мероприятиям" footer="Нажмите на мероприятие, чтобы открыть список и поправить отметки." flush>
+          <Section
+            title="Мероприятия и посещения"
+            aside={
+              <button onClick={() => setNewEvent(true)} className="flex items-center gap-1 text-[13px] font-medium text-brand hover:underline cursor-pointer">
+                <Plus className="size-3.5" />
+                Новое мероприятие
+              </button>
+            }
+            footer="Нажмите на мероприятие: под ним откроется список, где можно отметить, кто был и кто выступал, убрать или добавить человека."
+            flush
+          >
             <div className="hairline">
               {[...events]
                 .sort((x, y) => y.date.localeCompare(x.date))
@@ -394,62 +441,72 @@ export function Community() {
                   const isPast = new Date(e.date).getTime() < now
                   const on = markEvent?.id === e.id
                   return (
-                    <button
-                      key={e.id}
-                      onClick={() => setMark(e.id)}
-                      aria-pressed={on}
-                      className={cx('flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer first:rounded-t-[14px] last:rounded-b-[14px]', on ? 'bg-brand-tint/60' : 'hover:bg-fill/40')}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-medium">{e.title}</span>
-                        <span className="block text-[13px] text-muted">
-                          {fmtDate(e.date)} · {isPast ? 'прошло' : 'скоро'}
+                    <div key={e.id} id={`ev-${e.id}`} className="scroll-mt-24">
+                      <button
+                        onClick={() => setMark(on ? '' : e.id)}
+                        aria-expanded={on}
+                        className={cx('flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer', on ? 'bg-ink text-white' : 'hover:bg-fill/40')}
+                      >
+                        <ChevronDown className={cx('size-4 shrink-0 transition-transform', on ? 'rotate-180 text-white/70' : 'text-muted')} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-medium">{e.title}</span>
+                          <span className={cx('block text-[13px]', on ? 'text-white/60' : 'text-muted')}>
+                            {fmtDate(e.date)} · {isPast ? 'прошло' : 'скоро'}
+                          </span>
                         </span>
-                      </span>
-                      <span className="tabular shrink-0 text-right text-[13px] text-muted">
-                        записались {e.going.length}
-                        {isPast && (
-                          <>
-                            <br />
-                            были {e.attendees.length} · выст. {e.performers.length}
-                          </>
-                        )}
-                      </span>
-                    </button>
+                        <span className={cx('tabular shrink-0 text-right text-[13px]', on ? 'text-white/70' : 'text-muted')}>
+                          записались {e.going.length}
+                          {isPast && (
+                            <>
+                              <br />
+                              были {e.attendees.length} · выст. {e.performers.length}
+                            </>
+                          )}
+                        </span>
+                      </button>
+                      {on && (
+                        <Roster
+                          event={e}
+                          members={members}
+                          onAttend={(id) => toggleAttendance(e.id, id)}
+                          onPerform={(id) => togglePerformer(e.id, id)}
+                          onAdd={(id) => addToEvent(e.id, id)}
+                          onRemove={(id) => {
+                            const name = members.find((m) => m.id === id)?.name
+                            removeFromEvent(e.id, id)
+                            toast(`${name}: убрано из списка`, 'info', { label: 'Вернуть', run: () => restoreEvent(e) })
+                          }}
+                          onDelete={() => {
+                            deleteEvent(e.id)
+                            setMark('')
+                            log('community', `Админ удалил мероприятие «${e.title}»`)
+                            toast('Мероприятие удалено', 'info', { label: 'Вернуть', run: () => restoreEvent(e) })
+                          }}
+                        />
+                      )}
+                    </div>
                   )
                 })}
             </div>
           </Section>
-
-          {markEvent && (
-            <Roster
-              event={markEvent}
-              members={members}
-              onAttend={(id) => toggleAttendance(markEvent.id, id)}
-              onPerform={(id) => togglePerformer(markEvent.id, id)}
-              onAdd={(id) => addToEvent(markEvent.id, id)}
-              onRemove={(id) => {
-                const before = markEvent
-                const name = members.find((m) => m.id === id)?.name
-                removeFromEvent(markEvent.id, id)
-                toast(`${name}: убрано из списка`, 'info', { label: 'Вернуть', run: () => restoreEvent(before) })
-              }}
-              onDelete={() => {
-                const before = markEvent
-                deleteEvent(markEvent.id)
-                setMark('')
-                log('community', `Админ удалил мероприятие «${before.title}»`)
-                toast('Мероприятие удалено', 'info', { label: 'Вернуть', run: () => restoreEvent(before) })
-              }}
-            />
-          )}
           <p className="-mt-4 mb-8 px-4 text-[13px] text-muted">
             Очки: лайк {POINTS.like}, разбор {POINTS.comment}, посещение {POINTS.visit}, выступление {POINTS.performance}. Считаются только по прошедшим мероприятиям.
           </p>
         </>
       )}
 
-      <Sheet open={composer} onClose={() => setComposer(false)} title="Показать шутку гильдии" wide>
+      <EventForm
+        open={newEvent}
+        onClose={() => setNewEvent(false)}
+        onCreate={(ev) => {
+          addEvent(ev)
+          log('community', `Админ создал мероприятие «${ev.title}»`)
+          toast('Мероприятие создано, участники видят его во вкладке «Мероприятия»')
+          setNewEvent(false)
+        }}
+      />
+
+      <Sheet open={composer} onClose={() => setComposer(false)} title="Выложить шутку в ленту" wide>
         <div className="space-y-4">
           <div className="flex justify-end">
             <select
@@ -495,7 +552,7 @@ export function Community() {
             <Button variant="secondary" onClick={() => setComposer(false)}>
               Отмена
             </Button>
-            <Button onClick={publish}>Опубликовать</Button>
+            <Button onClick={publish}>Выложить</Button>
           </div>
         </div>
       </Sheet>
@@ -640,20 +697,17 @@ function Roster({
   const rest = members.filter((m) => !inList.includes(m))
   const stage = event.kind !== 'class' || event.slots > 0
   return (
-    <Section
-      title={event.title}
-      aside={
-        <button onClick={onDelete} className="text-[13px] text-muted hover:text-brand cursor-pointer">
+    <div className="fade-in bg-fill/60">
+      <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
+        <span className="text-[13px] text-muted">
+          {isPast
+            ? `Записались ${event.going.length}, были ${event.attendees.length}, выступали ${event.performers.length}`
+            : 'Ещё не прошло: видно, кто записался. «Был» и «Выступал» отмечаются после даты'}
+        </span>
+        <button onClick={onDelete} className="shrink-0 text-[13px] text-muted hover:text-brand cursor-pointer">
           Удалить мероприятие
         </button>
-      }
-      footer={
-        isPast
-          ? `Записались ${event.going.length}, были ${event.attendees.length}, выступали ${event.performers.length}. «Выступал» сразу ставит и «Был». Очки пересчитываются сразу.`
-          : 'Мероприятие ещё не прошло: видно, кто записался. Отметить «Был» и «Выступал» можно после даты.'
-      }
-      flush
-    >
+      </div>
       <div className="hairline">
         {inList.length === 0 && <p className="px-4 py-4 text-[15px] text-muted">Пока никто не записался.</p>}
         {inList.map((m) => {
@@ -708,7 +762,7 @@ function Roster({
           </div>
         )}
       </div>
-    </Section>
+    </div>
   )
 }
 
@@ -723,5 +777,157 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       {on && <Check className="size-3.5" strokeWidth={3} />}
       {children}
     </button>
+  )
+}
+
+// Шапка гильдии: клубная сцена с неоном, микрофоном и залом
+function GuildHero({ next, weekPosts, onPost, onEvents }: { next?: GuildEvent; weekPosts: number; onPost: () => void; onEvents: () => void }) {
+  const d = next ? new Date(next.date) : null
+  return (
+    <section className="gh mb-6" aria-label="Стендап-гильдия">
+      <div className="st-wall" aria-hidden />
+      <div className="gh-spot" aria-hidden />
+      <img className="gh-mic" src={`${import.meta.env.BASE_URL}mic-poster-top.webp`} alt="" aria-hidden />
+      <div className="relative z-[4] flex h-full flex-col justify-between p-6 sm:p-8">
+        <div>
+          <div className="gh-neon" aria-hidden>
+            ГИЛЬД<b>И</b>Я
+          </div>
+          <h1 className="mt-3 font-title text-[22px] font-bold leading-tight sm:text-[28px]">{COMMUNITY.name}</h1>
+          <p className="mt-1.5 max-w-[42ch] text-[15px] leading-snug text-white/65">
+            {COMMUNITY.members} коллег, которые пишут шутки и выходят на сцену. Модель помогает написать, проверяют люди.
+          </p>
+        </div>
+        <div className="mt-6 flex flex-wrap items-end gap-3">
+          <Button onClick={onPost}>Выложить шутку</Button>
+          {next && d && (
+            <button onClick={onEvents} className="flex h-11 items-center gap-3 rounded-[12px] bg-white/10 px-3.5 text-left backdrop-blur-md hover:bg-white/15 cursor-pointer">
+              <span className="tabular font-title text-[22px] font-bold leading-none text-brand">{d.getDate()}</span>
+              <span className="leading-tight">
+                <span className="block text-[13px] text-white/60">{EVENT_KIND[next.kind]} · {fmtTime(next.date)}</span>
+                <span className="block max-w-[220px] truncate text-[13px] font-medium">{next.title}</span>
+              </span>
+            </button>
+          )}
+          <span className="flex h-11 items-center gap-2 rounded-[12px] bg-white/10 px-3.5 text-[13px] leading-tight text-white/60 backdrop-blur-md">
+            <span className="tabular font-title text-[22px] font-bold text-white">{weekPosts}</span>
+            {plural(weekPosts, ['шутка', 'шутки', 'шуток']).replace(/^\d+ /, '')}
+            <br />
+            за неделю
+          </span>
+        </div>
+      </div>
+      <div className="gh-crowd" aria-hidden>
+        <Crowd />
+      </div>
+    </section>
+  )
+}
+
+// Модерация на сотни участников: ищем человека по ФИО и блокируем. Весь список не показываем
+const LIMIT = 10
+function MemberModeration({ members, posts, onToggle }: { members: Member[]; posts: Post[]; onToggle: (m: Member) => void }) {
+  const [q, setQ] = useState('')
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const blocked = members.filter((m) => m.blocked)
+  const found = words.length
+    ? members.filter((m) => words.every((w) => m.name.toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    : blocked
+  const shown = found.slice(0, LIMIT)
+
+  return (
+    <Section
+      title="Модерация"
+      footer="Блокировка закрывает участнику гильдию: ленту, комментарии и запись на мероприятия. Его шутки скрыты из ленты, личные инструменты работают. Отдельную шутку или комментарий админ удаляет прямо в ленте."
+      flush
+    >
+      <div className="border-b border-line p-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Найти участника по ФИО · всего ${members.length}`} aria-label="Поиск участника по ФИО" className={cx(inputCls, 'bg-fill-2 pl-9')} />
+        </div>
+      </div>
+      {!words.length && (
+        <div className="px-4 pb-1 pt-3 text-[13px] text-muted">{blocked.length ? `Заблокированы · ${blocked.length}` : 'Заблокированных нет. Начните вводить фамилию или имя.'}</div>
+      )}
+      <div className="hairline">
+        {words.length > 0 && shown.length === 0 && <p className="px-4 py-6 text-center text-[15px] text-muted">Никого не нашли</p>}
+        {shown.map((m) => (
+          <div key={m.id} className="flex items-center gap-3 px-4 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-2 text-[13px] font-semibold text-ink-2" aria-hidden>
+              {initials(m.name)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px]">{m.name}</span>
+              <span className={cx('block truncate text-[13px]', m.blocked ? 'text-brand' : 'text-muted')}>
+                {m.blocked ? 'Доступ к гильдии закрыт' : `${m.job} · ${plural(posts.filter((p) => p.author === m.name).length, ['шутка', 'шутки', 'шуток'])} в ленте`}
+              </span>
+            </span>
+            <Button size="sm" variant={m.blocked ? 'secondary' : 'plain'} icon={m.blocked ? undefined : <Ban className="size-4" />} onClick={() => onToggle(m)}>
+              {m.blocked ? 'Разблокировать' : 'Заблокировать'}
+            </Button>
+          </div>
+        ))}
+      </div>
+      {found.length > LIMIT && <p className="px-4 py-3 text-center text-[13px] text-muted">Показаны первые {LIMIT} из {found.length}. Уточните ФИО.</p>}
+    </Section>
+  )
+}
+
+// Новое мероприятие (админ)
+function EventForm({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (e: Omit<GuildEvent, 'id' | 'going' | 'attendees' | 'performers'>) => void }) {
+  const { toast } = useStore()
+  const week = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  const [title, setTitle] = useState('')
+  const [kind, setKind] = useState<EventKind>('openmic')
+  const [date, setDate] = useState(week)
+  const [time, setTime] = useState('19:00')
+  const [place, setPlace] = useState('')
+  const [slots, setSlots] = useState('10')
+  const submit = () => {
+    if (!title.trim()) return toast('Напишите название мероприятия', 'error')
+    if (!place.trim()) return toast('Напишите, где пройдёт мероприятие', 'error')
+    const at = new Date(`${date}T${time || '19:00'}`)
+    if (Number.isNaN(at.getTime())) return toast('Проверьте дату и время', 'error')
+    onCreate({ title: title.trim(), kind, date: at.toISOString(), place: place.trim(), slots: kind === 'class' ? 0 : Math.max(0, Math.min(50, Number(slots) || 0)) })
+    setTitle('')
+    setPlace('')
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Новое мероприятие" wide>
+      <div className="space-y-4">
+        <Segmented<EventKind>
+          options={Object.entries(EVENT_KIND) as [EventKind, string][]}
+          value={kind}
+          onChange={setKind}
+          className="flex w-full"
+        />
+        <Field label="Название">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Например: Открытый микрофон гильдии" className={cx(inputCls, 'bg-white')} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Дата">
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, 'bg-white')} />
+          </Field>
+          <Field label="Время">
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={cx(inputCls, 'bg-white')} />
+          </Field>
+        </div>
+        <Field label="Место">
+          <input value={place} onChange={(e) => setPlace(e.target.value)} maxLength={100} placeholder="Например: Офис MWS, лаунж 3 этажа или Онлайн" className={cx(inputCls, 'bg-white')} />
+        </Field>
+        {kind !== 'class' && (
+          <Field label="Слотов на сцене">
+            <input type="number" min={0} max={50} value={slots} onChange={(e) => setSlots(e.target.value)} className={cx(inputCls, 'bg-white')} />
+          </Field>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="secondary" onClick={onClose}>
+            Отмена
+          </Button>
+          <Button onClick={submit}>Создать</Button>
+        </div>
+      </div>
+    </Sheet>
   )
 }

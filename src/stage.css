@@ -94,6 +94,28 @@
 @media (max-width: 1023px) { .sl { top: 60px; left: 12px; width: calc(100vw - 24px); } }
 @media (prefers-reduced-motion: reduce) { .sl, .sl-item, .sl-dot, .sl-scrim { animation: none; } }
 
+/* Шапка гильдии: маленькая сцена клуба */
+.gh { position: relative; isolation: isolate; overflow: hidden; min-height: 340px; border-radius: 28px; background: #0c0708; color: #fff; }
+.gh .st-wall { filter: brightness(0.5); }
+.gh-spot { position: absolute; z-index: 1; right: 4%; top: -20px; width: 380px; height: 130%; pointer-events: none;
+  background: radial-gradient(ellipse 50% 90% at 50% 0%, rgba(255, 238, 214, 0.24), rgba(255, 238, 214, 0.06) 55%, transparent 78%);
+  clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%); transform-origin: 50% 0; animation: gh-sway 9s ease-in-out infinite alternate; }
+@keyframes gh-sway { from { transform: rotate(-3deg) } to { transform: rotate(3deg) } }
+.gh-mic { position: absolute; z-index: 2; right: calc(4% + 115px); bottom: 40px; height: 82%; width: auto; transform: translateX(50%) rotate(-4deg); transform-origin: 50% 100%;
+  -webkit-mask: linear-gradient(180deg, #000 72%, transparent 98%); mask: linear-gradient(180deg, #000 72%, transparent 98%); pointer-events: none; }
+.gh-neon { font-family: var(--font-title); font-weight: 800; letter-spacing: 0.06em; line-height: 1; color: #ffe3e8; font-size: clamp(34px, 6vw, 56px);
+  text-shadow: 0 0 3px #fff, 0 0 10px #ff0032, 0 0 24px #ff0032, 0 0 48px rgba(255, 0, 50, 0.7); animation: st-flick 8s infinite; }
+.gh-neon b { font-weight: inherit; animation: st-flick2 6s infinite; }
+.gh-crowd { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; z-index: 3; pointer-events: none; }
+.gh-crowd .st-crowd { position: absolute; inset: 0; height: 100%; left: -2%; right: -2%; bottom: -6px; }
+.gh-crowd .st-crowd .h { fill: #050304; }
+@media (max-width: 639px) {
+  .gh { min-height: 420px; }
+  .gh-mic { right: 70px; height: 46%; bottom: 52px; opacity: 0.7; }
+  .gh-spot { right: -60px; }
+}
+@media (prefers-reduced-motion: reduce) { .gh-spot, .gh-neon, .gh-neon b { animation: none; } }
+
 @media (max-width: 1023px) {
   .st-hello { display: none; }
   .st-neon { top: calc(56px + 3vh); }

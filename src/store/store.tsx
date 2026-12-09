@@ -125,6 +125,7 @@ interface Store extends Data {
   deleteComment: (postId: string, commentId: string) => void
   // модерация (админ гильдии) и приватность
   toggleBlock: (memberId: string) => void
+  setMeBlocked: (v: boolean) => void // только для демо: посмотреть приложение глазами заблокированного
   setHideMe: (v: boolean) => void
   // мероприятия: участник записывается прийти, админ отмечает, кто был и кто выступал
   toggleEvent: (id: string) => void
@@ -132,6 +133,7 @@ interface Store extends Data {
   togglePerformer: (eventId: string, memberId: string) => void
   addToEvent: (eventId: string, memberId: string) => void
   removeFromEvent: (eventId: string, memberId: string) => void
+  addEvent: (e: Omit<GuildEvent, 'id' | 'going' | 'attendees' | 'performers'>) => void
   deleteEvent: (id: string) => void
   restoreEvent: (e: GuildEvent) => void
   // прочее
@@ -311,6 +313,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleBlock: (memberId) =>
         patch((d) => ({ members: d.members.map((m) => (m.id === memberId ? { ...m, blocked: !m.blocked } : m)) })),
       setHideMe: (v) => patch(() => ({ hideMe: v })),
+      setMeBlocked: (v) => patch((d) => ({ members: d.members.map((m) => (m.id === ME ? { ...m, blocked: v } : m)) })),
       toggleLike: (id) =>
         patch((d) => ({
           posts: d.posts.map((p) => (p.id === id ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p)),
@@ -324,7 +327,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ),
         })),
       toggleEvent: (id) =>
-        patch((d) => ({
+        patch((d) => (d.members.find((m) => m.id === ME)?.blocked ? {} : {
           events: d.events.map((e) => (e.id !== id ? e : { ...e, going: e.going.includes(ME) ? e.going.filter((x) => x !== ME) : [...e.going, ME] })),
         })),
       toggleAttendance: (eventId, memberId) =>
@@ -367,6 +370,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : { ...e, going: e.going.filter((x) => x !== memberId), attendees: e.attendees.filter((x) => x !== memberId), performers: e.performers.filter((x) => x !== memberId) },
           ),
         })),
+      addEvent: (ev) => patch((d) => ({ events: [...d.events, { ...ev, id: uid(), going: [], attendees: [], performers: [] }] })),
       deleteEvent: (id) => patch((d) => ({ events: d.events.filter((e) => e.id !== id) })),
       restoreEvent: (ev) => patch((d) => ({ events: d.events.some((e) => e.id === ev.id) ? d.events.map((e) => (e.id === ev.id ? ev : e)) : [...d.events, ev] })),
       log,
